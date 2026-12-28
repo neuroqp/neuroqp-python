@@ -44,7 +44,7 @@ When a compatible skill update is available, Claude Code can mention it when the
 neuroqp skill update --agent claude
 ```
 
-If you use both Codex and Claude Code, install or update both copies with `--agent all`.
+If you use both Codex and Claude Code, install or update both copies with `--agent all`. Installation leaves existing destinations alone. If copying the bundle fails, fix the cause and rerun the same install command.
 
 ## Use an AI coding agent without installing the skill
 

@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Literal, cast
@@ -80,17 +81,70 @@ def install_skill(
             "Use `neuroqp skill update` for an installed NeuroQP skill."
         )
 
-    installed: list[Path] = []
+    owned: dict[Path, os.stat_result] = {}
     try:
-        for target in targets:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(source, target)
-            installed.append(target)
-    except OSError as error:
-        for target in installed:
-            shutil.rmtree(target, ignore_errors=True)
-        raise SkillError(f"could not install the skill: {error}") from error
-    return tuple(installed)
+        with ExitStack() as stack:
+            staged: dict[Path, Path] = {}
+            for target in targets:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                temporary = stack.enter_context(
+                    tempfile.TemporaryDirectory(prefix=".neuroqp-", dir=target.parent)
+                )
+                staged[target] = Path(temporary) / "new"
+                shutil.copytree(source, staged[target])
+
+            # Windows rename refuses existing destinations. POSIX rename can
+            # replace empty directories, so reserve every name exclusively.
+            if os.name != "nt":
+                for target in targets:
+                    target.mkdir()
+                    owned[target] = target.lstat()
+            for target, bundle in staged.items():
+                _publish_skill(bundle, target, owned)
+    except BaseException as error:
+        _rollback_install(owned)
+        if isinstance(error, OSError):
+            raise SkillError(f"could not install the skill: {error}") from error
+        raise
+    return targets
+
+
+def _publish_skill(
+    bundle: Path, target: Path, owned: dict[Path, os.stat_result]
+) -> None:
+    # Snapshot before publication so rollback never adopts another writer's files.
+    entries = {target: bundle.stat()}
+    for path in sorted(bundle.rglob("*")):
+        entries[target / path.relative_to(bundle)] = path.lstat()
+
+    if target in owned and not os.path.samestat(target.lstat(), owned[target]):
+        raise FileExistsError(f"skill destination changed: {target}")
+    bundle.rename(target)
+    owned.update(entries)
+
+
+def _rollback_install(owned: dict[Path, os.stat_result]) -> None:
+    # Never recursively delete a published directory. A concurrent writer may
+    # have added, replaced, or edited files since the first agent was installed.
+    for path, original in reversed(owned.items()):
+        with suppress(OSError):
+            if any(
+                not os.path.samestat(parent.lstat(), owned[parent])
+                for parent in path.parents
+                if parent in owned
+            ):
+                continue
+            current = path.lstat()
+            if not os.path.samestat(current, original):
+                continue
+            if stat.S_ISDIR(original.st_mode):
+                path.rmdir()
+            elif (
+                current.st_mtime_ns == original.st_mtime_ns
+                and current.st_ctime_ns == original.st_ctime_ns
+                and current.st_size == original.st_size
+            ):
+                path.unlink()
 
 
 def update_skill(
