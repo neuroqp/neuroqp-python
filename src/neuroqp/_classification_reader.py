@@ -6,6 +6,7 @@ from typing import Any
 
 from ._classification import _ClassificationData, _MatchData
 from ._storage import Storage
+from ._training import _validate_training_summary
 from ._validation import (
     _check_duplicates,
     _issue,
@@ -135,6 +136,7 @@ def _validate_classification(
             paths["trainingSummaryPath"],
             issues,
         )
+        sample_issue_start = len(issues)
         samples = _read_jsonl(
             TrainingSample,
             storage,
@@ -193,14 +195,6 @@ def _validate_classification(
                         "trainingRunId",
                     )
                 )
-        if training is not None and training.staining.id != staining_id:
-            issues.append(
-                _issue(
-                    paths["trainingSummaryPath"],
-                    "inconsistent_reference",
-                    "staining identity does not agree with classification manifest",
-                )
-            )
         for sample in samples or ():
             if sample.staining_id != staining_id or sample.slice_id not in slice_ids:
                 issues.append(
@@ -210,6 +204,20 @@ def _validate_classification(
                         "training sample references an unknown slice or staining",
                     )
                 )
+        if training is not None:
+            # JSONL parsing retains good rows even when other rows are invalid.
+            invalid_samples = any(
+                issue.path == paths["trainingSamplesPath"]
+                for issue in issues[sample_issue_start:]
+            )
+            _validate_training_summary(
+                training,
+                paths["trainingSummaryPath"],
+                staining_id,
+                manifest.linked_training_run_ids_by_staining,
+                None if invalid_samples else samples,
+                issues,
+            )
         for exclusion in omitted:
             if exclusion.slice_id not in slice_ids:
                 issues.append(

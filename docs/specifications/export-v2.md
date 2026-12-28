@@ -202,6 +202,8 @@ Each match entry contains `pairKey`, `stainingA`, `stainingB`, `matchPath`, and 
 
 Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `stainingId`, `stainingName`, nullable numeric `cellId`, optional `cellDetectionRunId`, `label` (`on` or `off`), and numeric-millisecond `createdAt`. The file may be empty.
 
+Each classified staining has an entry in `linkedTrainingRunIdsByStaining` in the root manifest. Its value must match `trainingRunId` in `classifier.json` and `trainingRun.id` in the summary. When no run is linked, the manifest entry, `trainingRunId`, and `trainingRun` are all null. The `currentSamples` counts must match the labels, total rows, and distinct `sliceId` values in `training/samples.jsonl`. Historical `recordedSampleCounts` may differ.
+
 ### Classification result index and NPZ
 
 `results/index.json` contains `staining`, `classifier`, and a `slices` array. Each slice entry contains:
