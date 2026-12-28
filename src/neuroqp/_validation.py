@@ -156,9 +156,10 @@ def _check_duplicates(
     issues: list[ValidationIssue],
     *,
     code: str = "duplicate_id",
+    field: str | None = None,
 ) -> None:
     for duplicate in _duplicates(values):
-        issues.append(_issue(path, code, f"duplicate {label}: {duplicate}"))
+        issues.append(_issue(path, code, f"duplicate {label}: {duplicate}", field))
 
 
 def _cross_validate(
@@ -179,6 +180,24 @@ def _cross_validate(
                 "projectMetadataPath must be project/export.json",
                 "projectMetadataPath",
             )
+        )
+    if manifest is not None:
+        _check_duplicates(
+            "manifest.json",
+            "module",
+            manifest.included_modules,
+            issues,
+            code="duplicate_module",
+            field="includedModules",
+        )
+    if metadata is not None:
+        _check_duplicates(
+            "project/export.json",
+            "module",
+            metadata.requested_modules,
+            issues,
+            code="duplicate_module",
+            field="requestedModules",
         )
     if manifest is not None and metadata is not None:
         comparisons = (
