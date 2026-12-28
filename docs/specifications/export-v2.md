@@ -216,7 +216,7 @@ Classification NPZ members use these arrays:
 
 | Array         | Shape  | Dtype                    | Meaning                                     |
 | ------------- | ------ | ------------------------ | ------------------------------------------- |
-| `cell_ids`    | `(N,)` | `int32`                  | Cell label IDs.                             |
+| `cell_ids`    | `(N,)` | `int32`                  | Cell labels, unique within this result.     |
 | `centroids_x` | `(N,)` | `float32`                | X pixel coordinates.                        |
 | `centroids_y` | `(N,)` | `float32`                | Y pixel coordinates.                        |
 | `intensities` | `(N,)` | `float32`                | Classifier probabilities.                   |

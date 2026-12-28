@@ -240,6 +240,7 @@ def test_empty_match_result_may_omit_centroids(tmp_path: Path) -> None:
     ("changes", "code"),
     [
         ({"cell_ids": np.array([1, 2], dtype=np.int64)}, "invalid_array"),
+        ({"cell_ids": np.array([1, 1], dtype=np.int32)}, "duplicate_cell_id"),
         ({"centroids_x": np.array([1], dtype=np.float32)}, "array_length"),
         ({"is_on": np.array([0, 2], dtype=np.uint8)}, "invalid_array"),
         ({"is_on": np.array([1, 0], dtype=np.uint8)}, "threshold_mismatch"),
@@ -253,8 +254,9 @@ def test_invalid_classification_arrays(
     result_path = (
         root / "classification/stainings/staining-1/results/slices/slice-1.npz"
     )
-    with np.load(result_path, allow_pickle=True) as archive:
-        arrays = {name: archive[name] for name in archive.files}
+    with np.load(result_path, allow_pickle=False) as archive:
+        arrays = {name: archive[name] for name in archive.files if name != "staining"}
+    arrays["staining"] = np.array(["DAPI"])
     arrays.update(changes)
     np.savez(result_path, **arrays)
     with open_export(root) as export:
