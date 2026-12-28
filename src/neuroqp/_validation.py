@@ -75,7 +75,7 @@ def _read_jsonl[ModelT: BaseModel](
     except UnicodeDecodeError as error:
         issues.append(_issue(path, "invalid_utf8", str(error)))
         return None
-    for line_number, line in enumerate(text.splitlines(), 1):
+    for line_number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
