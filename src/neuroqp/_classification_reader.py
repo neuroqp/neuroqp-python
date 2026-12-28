@@ -33,11 +33,10 @@ from .models import (
 )
 
 
-class _MatchMetadata(BaseModel):
+class _MatchIdentity(BaseModel):
     pair_key: str = Field(alias="pairKey")
     staining_a: EntityReference = Field(alias="stainingA")
     staining_b: EntityReference = Field(alias="stainingB")
-    exclusions: tuple[SliceExclusion, ...]
 
 
 def _required_list[T: Record](
@@ -50,7 +49,7 @@ def _required_list[T: Record](
     if not isinstance(value, list):
         issues.append(_issue(path, "invalid_field", f"{field} must be an array", field))
         return ()
-    return _parse_list(model, value, path, issues) or ()
+    return _parse_list(model, value, path, issues, prefix=f"{field}.") or ()
 
 
 def _reference_id(
@@ -321,7 +320,14 @@ def _validate_classification(
             )
             continue
         manifest_match = _parse_model(
-            _MatchMetadata, entry, path, issues, prefix=f"{prefix}."
+            _MatchIdentity, entry, path, issues, prefix=f"{prefix}."
+        )
+        _required_list(
+            SliceExclusion,
+            entry.get("exclusions"),
+            path,
+            f"{prefix}.exclusions",
+            issues,
         )
         match_path = entry.get("matchPath")
         if not isinstance(match_path, str) or match_path not in storage.members:
@@ -337,17 +343,23 @@ def _validate_classification(
         match_value = _read_json(storage, match_path, limits, issues)
         if not isinstance(match_value, dict):
             continue
-        match = _parse_model(_MatchMetadata, match_value, match_path, issues)
+        match = _parse_model(_MatchIdentity, match_value, match_path, issues)
+        omitted = _required_list(
+            SliceExclusion,
+            match_value.get("exclusions"),
+            match_path,
+            "exclusions",
+            issues,
+        )
         match_result_index = _required_list(
             MatchResultInfo, match_value.get("slices"), match_path, "slices", issues
         )
-        if match is None or manifest_match is None:
+        if match is None:
             continue
         pair_key = match.pair_key
         staining_a = match.staining_a.id
         staining_b = match.staining_b.id
-        omitted = match.exclusions
-        if manifest_match.pair_key != pair_key:
+        if manifest_match is not None and manifest_match.pair_key != pair_key:
             issues.append(
                 _issue(
                     match_path,
@@ -355,7 +367,10 @@ def _validate_classification(
                     "pairKey does not agree with classification manifest",
                 )
             )
-        if (manifest_match.staining_a.id, manifest_match.staining_b.id) != (
+        if manifest_match is not None and (
+            manifest_match.staining_a.id,
+            manifest_match.staining_b.id,
+        ) != (
             staining_a,
             staining_b,
         ):
