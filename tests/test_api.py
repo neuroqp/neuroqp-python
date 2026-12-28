@@ -193,6 +193,16 @@ def test_bound_objects_reject_access_after_close(tmp_path: Path) -> None:
         _ = animal.name
 
 
+def test_image_navigation_is_bound_to_its_own_export() -> None:
+    with open_export(MINIMAL) as first, open_export(MINIMAL) as second:
+        image = first.slices[0].images[0]
+        assert image.slice is first.slices[0]
+        first.close()
+        with pytest.raises(ClosedExportError):
+            _ = image.slice
+        assert second.slice("slice-1") is second.slices[0]
+
+
 def test_empty_aggregates(tmp_path: Path) -> None:
     root = full_export(tmp_path)
     index_path = root / "classification/stainings/staining-1/results/index.json"

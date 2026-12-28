@@ -63,6 +63,11 @@ class ProjectExport(_Display):
         self._animals = tuple(Animal(self, item) for item in animals)
         self._slices = tuple(Slice(self, item) for item in slices)
         self._brain_regions = brain_regions
+        # The reader validates ID uniqueness before constructing the export.
+        self._stainings_by_id = {item.id: item for item in self._stainings}
+        self._animals_by_id = {item.id: item for item in self._animals}
+        self._slices_by_id = {item.id: item for item in self._slices}
+        self._brain_regions_by_id = {item.structure_id: item for item in brain_regions}
         self._images_by_slice = {
             slice_id: tuple(Image(self, image) for image in images)
             for slice_id, images in images_by_slice.items()
@@ -181,12 +186,17 @@ class ProjectExport(_Display):
     def name(self) -> str:
         return self.project.name
 
+    def _lookup[KeyT, ItemT](
+        self, index: dict[KeyT, ItemT], key: KeyT, label: str
+    ) -> ItemT:
+        self._ensure_open()
+        try:
+            return index[key]
+        except KeyError:
+            raise ObjectNotFoundError(f"{label} not found: {key}") from None
+
     def animal(self, animal_id: str) -> Animal:
-        return _one(
-            tuple(item for item in self.animals if item.id == animal_id),
-            "animal",
-            animal_id,
-        )
+        return self._lookup(self._animals_by_id, animal_id, "animal")
 
     def animal_by_name(self, name: str) -> Animal:
         return _one(
@@ -196,11 +206,7 @@ class ProjectExport(_Display):
         )
 
     def staining(self, staining_id: str) -> Staining:
-        return _one(
-            tuple(item for item in self.stainings if item.id == staining_id),
-            "staining",
-            staining_id,
-        )
+        return self._lookup(self._stainings_by_id, staining_id, "staining")
 
     def staining_by_name(self, name: str) -> Staining:
         return _one(
@@ -227,23 +233,13 @@ class ProjectExport(_Display):
         )
 
     def slice(self, slice_id: str) -> Slice:
-        return _one(
-            tuple(item for item in self.slices if item.id == slice_id),
-            "slice",
-            slice_id,
-        )
+        return self._lookup(self._slices_by_id, slice_id, "slice")
 
     def find_slices(self, *, name: str | None = None) -> tuple[Slice, ...]:
         return tuple(item for item in self.slices if name is None or item.name == name)
 
     def brain_region(self, structure_id: int) -> BrainRegion:
-        return _one(
-            tuple(
-                item for item in self.brain_regions if item.structure_id == structure_id
-            ),
-            "brain region",
-            structure_id,
-        )
+        return self._lookup(self._brain_regions_by_id, structure_id, "brain region")
 
     def find_brain_regions(
         self, *, name: str | None = None, acronym: str | None = None
