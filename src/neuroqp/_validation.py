@@ -161,6 +161,17 @@ def _check_duplicates(
         issues.append(_issue(path, code, f"duplicate {label}: {duplicate}"))
 
 
+def _check_slice_nulls(
+    record: Slice, path: str, issues: list[ValidationIssue], prefix: str = ""
+) -> None:
+    # The wire format omits unset values. Only normalized records use None.
+    for name, key in (("animal_id", "animalId"), ("slice_coordinate_mm", "apMm")):
+        if name in record.model_fields_set and getattr(record, name) is None:
+            issues.append(
+                _issue(path, "invalid_field", f"{key} cannot be null", prefix + key)
+            )
+
+
 def _cross_validate(
     manifest: Manifest | None,
     metadata: ExportMetadata | None,
@@ -247,7 +258,8 @@ def _cross_validate(
     )
     animal_ids = {animal.id for animal in animals or ()}
     for index, slice_ in enumerate(slices or ()):
-        if slice_.animal_id not in animal_ids:
+        _check_slice_nulls(slice_, "project/slices.json", issues, f"{index}.")
+        if slice_.animal_id is not None and slice_.animal_id not in animal_ids:
             issues.append(
                 _issue(
                     "project/slices.json",

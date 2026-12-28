@@ -246,20 +246,20 @@ class Slice(Record):
     id
         Opaque slice identifier.
     animal_id
-        Identifier of the parent animal.
+        Identifier of the parent animal, or ``None`` if unassigned.
     slice_coordinate_mm
-        Anterior-posterior coordinate in millimetres.
+        Anterior-posterior coordinate in millimetres, or ``None`` if unset.
     name
         Human-readable slice name, or ``None``.
     """
 
     id: str = Field(alias="_id")
-    animal_id: str = Field(alias="animalId")
-    slice_coordinate_mm: float = Field(alias="apMm")
+    animal_id: str | None = Field(default=None, alias="animalId")
+    slice_coordinate_mm: float | None = Field(default=None, alias="apMm")
     name: str | None = None
 
     @property
-    def ap_mm(self) -> float:
+    def ap_mm(self) -> float | None:
         """Backward-compatible name for the AP coordinate."""
 
         return self.slice_coordinate_mm
@@ -342,13 +342,13 @@ class AtlasRegistration(Record):
     slice_id
         Identifier of the registered slice.
     slice_coordinate_mm
-        Registered anterior-posterior coordinate in millimetres.
+        Registered AP coordinate in millimetres, or ``None`` if unset.
     landmarks
         Corresponding image-pixel and atlas-plane points.
     """
 
     slice_id: str
-    slice_coordinate_mm: float
+    slice_coordinate_mm: float | None = None
     landmarks: tuple[RegistrationLandmark, ...]
 
 

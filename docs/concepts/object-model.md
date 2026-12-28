@@ -5,9 +5,11 @@
 ```text
 ProjectExport
 ├── animals → Animal → slices → Slice
-│                         ├── images → Image
-│                         ├── cell_mask → FileArtifact | None
-│                         └── registration → SliceRegistration | None
+├── slices → Slice
+│            ├── animal → Animal | None
+│            ├── images → Image
+│            ├── cell_mask → FileArtifact | None
+│            └── registration → SliceRegistration | None
 ├── stainings → Staining
 ├── atlas → Atlas | None
 ├── registration → Registration | None
@@ -28,10 +30,10 @@ from neuroqp import open_export
 PROJECT_FILE = Path("path/to/project-export.zip")
 
 with open_export(PROJECT_FILE) as export:
-    animal = export.animals[0]
-    slice_ = animal.slices[0]
+    slice_ = export.slices[0]
+    animal = slice_.animal
     image = slice_.images[0]
-    print(animal.name, slice_.name, image.staining.name)
+    print(animal.name if animal is not None else "Unassigned", slice_.name, image.staining.name)
 ```
 
 When the `with` block ends, the export closes automatically. Further navigation or file loading raises `ClosedExportError`:
