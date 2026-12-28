@@ -25,6 +25,7 @@ Project
   Name: Minimal project
   ID: project-1
   Type: 10x
+  Pixel size source: unknown
   Whole-slice image: 4x (4.2975 µm/pixel)
   Detail image: 10x (1.719 µm/pixel)
 
@@ -55,11 +56,13 @@ The sections mean:
 | --- | --- |
 | Validation | Whether metadata validation passed and which file or directory was inspected |
 | Export | Export-format version, snapshot identity, creation time, and expiry recorded by NeuroQP |
-| Project | Project identity, imaging labels, and physical pixel sizes |
+| Project | Project identity, imaging labels, pixel sizes and their source |
 | Modules | Which data, registration, and classification modules were requested and included |
 | Atlas | Atlas identity and version, or `None` when no atlas is included |
 | Contents | Counts plus human-readable names and IDs for key project objects |
 | Classifier selections | Selected classifier ID for each staining when classification data is included |
+
+When the source is `awaiting_atlas_fit`, `inspect` marks both pixel sizes as `nominal`. A missing or null source appears as `unknown` in text and `null` in JSON. It does not establish that the pixel sizes were measured.
 
 `inspect` validates before displaying metadata. For an invalid export it prints the validation issues instead of a partial project summary.
 
@@ -87,6 +90,7 @@ The current JSON structure is:
     "type": "10x",
     "atlasId": null,
     "comments": null,
+    "pixelSizeSource": null,
     "wholeSlice": {
       "label": "4x",
       "micronsPerPixel": 4.2975

@@ -207,10 +207,12 @@ with open_export(PROJECT_FILE) as export:
     else:
         microns_per_pixel = None
 
-    print(magnification, microns_per_pixel)
+    print(magnification, microns_per_pixel, export.project.pixel_size_source)
 ```
 
-Treat `None` as an unrecognized or custom image label. Do not infer physical scale from the filename. Classification centroids remain in source-image or mask pixels; multiplying by a pixel size converts distances but does not perform atlas registration.
+If `microns_per_pixel` is `None`, the image label is unrecognized or custom. Do not infer physical scale from the filename.
+
+Check `pixel_size_source` before converting distances. With `awaiting_atlas_fit`, both project pixel sizes are nominal presets. A source of `None` means the source is unknown. Classification centroids remain in source-image or mask pixels. Multiplying by a pixel size converts distances but does not perform atlas registration.
 
 ## Load the cell mask
 
