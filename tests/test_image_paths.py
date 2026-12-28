@@ -31,7 +31,7 @@ def _image_export(tmp_path: Path, original: str, stored: str) -> Path:
     [
         ("brain1.czi", "brain1.czi.tif"),
         ("scan/β\\detail", "scan_β_detail.png"),
-        ("legacy.czi", "legacy.czi"),
+        ("legacy", "legacy"),
         ("a" * 250 + ".TIFF", "a" * 241 + ".TIFF"),
         ("é" * 120 + "🔬.czi", "é" * 120 + ".tif"),
     ],
