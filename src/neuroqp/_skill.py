@@ -147,7 +147,13 @@ def update_skill(
         if downloaded_metadata != SkillMetadata(remote.version, package_minor):
             raise SkillError("downloaded skill metadata does not match the manifest")
         try:
-            replace_directories(source, {path: originals[path] for path in outdated})
+            # Agent skill directories may alias one another. Swap each entry
+            # once, without following a symlink at the skill itself.
+            destinations = {
+                path.parent.resolve(strict=True) / path.name: originals[path]
+                for path in outdated
+            }
+            replace_directories(source, destinations)
         except OSError as error:
             raise SkillError(f"could not update the skill: {error}") from error
     return tuple(outdated)

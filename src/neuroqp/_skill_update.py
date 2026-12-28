@@ -32,10 +32,25 @@ def _contents(root: Path) -> dict[Path, tuple[int, ...]]:
 
 
 def _publish(source: Path, target: Path) -> None:
-    # POSIX rename can silently replace an empty directory.
-    if _entry(target) is not None:
-        raise FileExistsError(f"destination occupied: {target}")
-    source.rename(target)
+    if os.name == "nt":
+        # Windows rename refuses an existing destination.
+        source.rename(target)
+    elif source.is_symlink():
+        # A relative symlink can be dangling while in the backup folder.
+        target.symlink_to(os.readlink(source))
+        source.unlink()
+    else:
+        # POSIX rename can replace an empty directory. Claim the name
+        # exclusively and remove only our own empty reservation on failure.
+        target.mkdir(mode=0o700)
+        reservation = target.lstat()
+        try:
+            source.rename(target)
+        except BaseException:
+            with suppress(OSError):
+                if os.path.samestat(reservation, target.lstat()):
+                    target.rmdir()
+            raise
 
 
 def _restore(
