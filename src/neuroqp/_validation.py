@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from functools import cache
 from typing import Any
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -108,6 +109,11 @@ def _parse_model[ModelT: BaseModel](
         return None
 
 
+@cache
+def _list_adapter[ModelT: BaseModel](model: type[ModelT]) -> TypeAdapter[list[ModelT]]:
+    return TypeAdapter(list[model])  # type: ignore[valid-type]
+
+
 def _parse_list[ModelT: BaseModel](
     model: type[ModelT],
     value: Any | None,
@@ -117,7 +123,7 @@ def _parse_list[ModelT: BaseModel](
     if value is None:
         return None
     try:
-        return tuple(TypeAdapter(list[model]).validate_python(value))  # type: ignore[valid-type]
+        return tuple(_list_adapter(model).validate_python(value))
     except ValidationError as error:
         _validation_issues(error, path, issues)
         return None
