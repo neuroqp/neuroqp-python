@@ -92,6 +92,8 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 
 ### `project/project.json`
 
+`pixelSizeSource` can be `entered`, `atlas_fit`, or `awaiting_atlas_fit`. With `awaiting_atlas_fit`, both pixel sizes are nominal presets pending confirmation of the atlas fit. A null or missing source (older exports) leaves provenance unknown. Readers preserve unrecognized source strings.
+
 | Field                       | Type   | Nullable | Meaning                                |
 | --------------------------- | ------ | -------- | -------------------------------------- |
 | `name`                      | string | no       | Project name.                          |
@@ -103,8 +105,6 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `detailMicronsPerPixel`     | number | no       | Detail-image pixel size.               |
 | `pixelSizeSource`           | string | yes      | Source of both pixel sizes.            |
 | `comments`                  | string | yes      | Project comments.                      |
-
-`pixelSizeSource` can be `entered`, `atlas_fit`, or `awaiting_atlas_fit`. With `awaiting_atlas_fit`, both pixel sizes are nominal presets pending confirmation of the atlas fit. A null or missing source (older exports) leaves provenance unknown. Readers preserve unrecognized source strings.
 
 ### Project collections
 
