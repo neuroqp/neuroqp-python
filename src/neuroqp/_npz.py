@@ -20,6 +20,11 @@ def _read_npz(storage: Storage, path: str) -> Any:
         _invalid(path, "invalid_npz", str(error))
 
 
+def _check_scores(path: str, name: str, values: Array, code: str) -> None:
+    if not np.all((values >= 0) & (values <= 1)):
+        _invalid(path, code, f"{name} values must be finite and in [0, 1]", name)
+
+
 def _array(
     archive: Any,
     path: str,
@@ -84,6 +89,15 @@ def _load_classification(
         )
     finally:
         archive.close()
+    _check_scores(info.npz_path, "intensities", probabilities, "invalid_array")
+    _check_scores(info.npz_path, "threshold", threshold_array, "invalid_array")
+    if info.threshold is not None and not 0 <= info.threshold <= 1:
+        _invalid(
+            info.npz_path,
+            "threshold_mismatch",
+            "result index threshold must be finite and in [0, 1]",
+            "threshold",
+        )
     if not np.all((raw_positive == 0) | (raw_positive == 1)):
         _invalid(
             info.npz_path,
@@ -212,18 +226,13 @@ def _load_match(storage: Storage, info: MatchResultInfo) -> MatchResult:
         )
     algorithm = str(algorithm_version)
     threshold = float(overlap_threshold)
-    fractions = (
-        values["overlap_fraction_a"],
-        values["overlap_fraction_b"],
-        values["overlap_fraction_min"],
-        values["iou"],
-    )
-    if any(np.any((value < 0) | (value > 1)) for value in fractions):
-        _invalid(
-            info.npz_path,
-            "invalid_fraction",
-            "overlap fractions and IoU must be between 0 and 1",
-        )
+    for name in (
+        "overlap_fraction_a",
+        "overlap_fraction_b",
+        "overlap_fraction_min",
+        "iou",
+    ):
+        _check_scores(info.npz_path, name, values[name], "invalid_fraction")
     if np.any(values["overlap_fraction_min"] < threshold):
         _invalid(
             info.npz_path,

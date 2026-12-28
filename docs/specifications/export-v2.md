@@ -212,7 +212,7 @@ Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `st
 - numeric-millisecond `timestamp`;
 - `npzPath`, which exactly names the slice result member.
 
-Classification NPZ members use these arrays:
+Classifier probabilities and classification thresholds (including a non-null index threshold) must be finite and in `[0, 1]`. Classification NPZ members use these arrays:
 
 | Array         | Shape  | Dtype                    | Meaning                                     |
 | ------------- | ------ | ------------------------ | ------------------------------------------- |
