@@ -81,6 +81,7 @@ def install_skill(
             "Use `neuroqp skill update` for an installed NeuroQP skill."
         )
 
+    reserved: dict[Path, os.stat_result] = {}
     owned: dict[Path, os.stat_result] = {}
     try:
         with ExitStack() as stack:
@@ -90,37 +91,44 @@ def install_skill(
                 temporary = stack.enter_context(
                     tempfile.TemporaryDirectory(prefix=".neuroqp-", dir=target.parent)
                 )
-                staged[target] = Path(temporary) / "new"
-                shutil.copytree(source, staged[target])
+                bundle = Path(temporary) / "new"
+                shutil.copytree(source, bundle)
+                staged[target] = bundle
+
+                # Record the staged files before rename can expose them or be
+                # interrupted. Never adopt another writer's files for rollback.
+                owned[target] = bundle.stat()
+                for path in sorted(bundle.rglob("*")):
+                    owned[target / path.relative_to(bundle)] = path.lstat()
 
             # Windows rename refuses existing destinations. POSIX rename can
             # replace empty directories, so reserve every name exclusively.
             if os.name != "nt":
                 for target in targets:
-                    target.mkdir()
-                    owned[target] = target.lstat()
+                    reserved[target] = _reserve_destination(target)
             for target, bundle in staged.items():
-                _publish_skill(bundle, target, owned)
+                if target in reserved and not os.path.samestat(
+                    target.lstat(), reserved[target]
+                ):
+                    raise FileExistsError(f"skill destination changed: {target}")
+                bundle.rename(target)
     except BaseException as error:
         _rollback_install(owned)
+        _rollback_install(reserved)
         if isinstance(error, OSError):
             raise SkillError(f"could not install the skill: {error}") from error
         raise
     return targets
 
 
-def _publish_skill(
-    bundle: Path, target: Path, owned: dict[Path, os.stat_result]
-) -> None:
-    # Snapshot before publication so rollback never adopts another writer's files.
-    entries = {target: bundle.stat()}
-    for path in sorted(bundle.rglob("*")):
-        entries[target / path.relative_to(bundle)] = path.lstat()
-
-    if target in owned and not os.path.samestat(target.lstat(), owned[target]):
-        raise FileExistsError(f"skill destination changed: {target}")
-    bundle.rename(target)
-    owned.update(entries)
+def _reserve_destination(target: Path) -> os.stat_result:
+    target.mkdir()
+    try:
+        return target.lstat()
+    except BaseException:
+        with suppress(OSError):
+            target.rmdir()
+        raise
 
 
 def _rollback_install(owned: dict[Path, os.stat_result]) -> None:

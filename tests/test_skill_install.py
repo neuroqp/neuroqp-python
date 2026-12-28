@@ -33,11 +33,12 @@ def test_rollback_preserves_concurrent_changes(
     rename = Path.rename
 
     def interrupt_publish(source: Path, target: Path) -> Path:
+        published = rename(source, target)
         if target == second:
             (first / "SKILL.md").write_bytes(b"local edit")
             (first / "notes").touch()
             raise OSError("publish interrupted")
-        return rename(source, target)
+        return published
 
     monkeypatch.setattr(Path, "rename", interrupt_publish)
     with pytest.raises(_skill.SkillError, match="publish interrupted"):
