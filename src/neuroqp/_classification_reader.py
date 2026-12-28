@@ -6,7 +6,7 @@ from typing import Any
 
 from ._classification import _ClassificationData, _MatchData
 from ._storage import Storage
-from ._training import _validate_training_summary
+from ._training import _check_current_samples, _read_training_summary
 from ._validation import (
     _check_duplicates,
     _issue,
@@ -26,7 +26,6 @@ from .models import (
     SliceExclusion,
     Staining,
     TrainingSample,
-    TrainingSummary,
     ValidationIssue,
 )
 
@@ -80,6 +79,7 @@ def _validate_classification(
             _issue(path, "invalid_field", "matches must be an array", "matches")
         )
         match_entries = []
+    linked_runs = manifest.linked_training_run_ids_by_staining
     staining_ids = {item.id for item in stainings}
     slice_ids = {item.id for item in slices}
     classifications: list[_ClassificationData] = []
@@ -92,6 +92,14 @@ def _validate_classification(
             continue
         staining_id = _reference_id(
             entry.get("staining"), path, f"{prefix}.staining", issues
+        )
+        training = _read_training_summary(
+            storage,
+            entry.get("trainingSummaryPath"),
+            staining_id,
+            linked_runs,
+            limits,
+            issues,
         )
         manifest_classifier_id = _reference_id(
             entry.get("classifier"), path, f"{prefix}.classifier", issues
@@ -128,12 +136,6 @@ def _validate_classification(
             ClassifierMetadata,
             _read_json(storage, paths["classifierPath"], limits, issues),
             paths["classifierPath"],
-            issues,
-        )
-        training = _parse_model(
-            TrainingSummary,
-            _read_json(storage, paths["trainingSummaryPath"], limits, issues),
-            paths["trainingSummaryPath"],
             issues,
         )
         sample_issue_start = len(issues)
@@ -185,8 +187,10 @@ def _validate_classification(
                         "staining or classifier identity is inconsistent",
                     )
                 )
-            linked_run = manifest.linked_training_run_ids_by_staining.get(staining_id)
-            if linked_run != classifier.training_run_id:
+            if (
+                staining_id in linked_runs
+                and linked_runs[staining_id] != classifier.training_run_id
+            ):
                 issues.append(
                     _issue(
                         paths["classifierPath"],
@@ -204,20 +208,16 @@ def _validate_classification(
                         "training sample references an unknown slice or staining",
                     )
                 )
-        if training is not None:
+        if training is not None and samples is not None:
             # JSONL parsing retains good rows even when other rows are invalid.
             invalid_samples = any(
                 issue.path == paths["trainingSamplesPath"]
                 for issue in issues[sample_issue_start:]
             )
-            _validate_training_summary(
-                training,
-                paths["trainingSummaryPath"],
-                staining_id,
-                manifest.linked_training_run_ids_by_staining,
-                None if invalid_samples else samples,
-                issues,
-            )
+            if not invalid_samples:
+                _check_current_samples(
+                    training, paths["trainingSummaryPath"], samples, issues
+                )
         for exclusion in omitted:
             if exclusion.slice_id not in slice_ids:
                 issues.append(
