@@ -48,3 +48,18 @@ def test_rollback_preserves_concurrent_changes(
     assert (first / "notes").exists()
     assert not (first / "skill.json").exists()
     assert not second.exists()
+
+
+def test_install_from_read_only_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = tmp_path / "package"
+    bundle.mkdir()
+    (bundle / "SKILL.md").write_bytes(b"instructions")
+    monkeypatch.setattr(_skill, "_bundled_skill_root", lambda: bundle)
+    bundle.chmod(0o555)
+    try:
+        (target,) = _skill.install_skill("codex", project_root=tmp_path)
+        assert (target / "SKILL.md").read_bytes() == b"instructions"
+    finally:
+        bundle.chmod(0o755)

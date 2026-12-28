@@ -97,9 +97,8 @@ def install_skill(
 
                 # Record the staged files before rename can expose them or be
                 # interrupted. Never adopt another writer's files for rollback.
-                owned[target] = bundle.stat()
-                for path in sorted(bundle.rglob("*")):
-                    owned[target / path.relative_to(bundle)] = path.lstat()
+                for path in (bundle, *sorted(bundle.rglob("*"))):
+                    owned[target / path.relative_to(bundle)] = _prepare_entry(path)
 
             # Windows rename refuses existing destinations. POSIX rename can
             # replace empty directories, so reserve every name exclusively.
@@ -119,6 +118,19 @@ def install_skill(
             raise SkillError(f"could not install the skill: {error}") from error
         raise
     return targets
+
+
+def _prepare_entry(path: Path) -> os.stat_result:
+    # copytree preserves read-only package modes. Moving the bundle and
+    # removing children need writable directories, and Windows also requires
+    # writable files for unlink. Only adjust the private copy.
+    info = path.lstat()
+    if not info.st_mode & stat.S_IWUSR and (
+        stat.S_ISDIR(info.st_mode) or os.name == "nt"
+    ):
+        path.chmod(info.st_mode | stat.S_IWUSR)
+        return path.lstat()
+    return info
 
 
 def _reserve_destination(target: Path) -> os.stat_result:
