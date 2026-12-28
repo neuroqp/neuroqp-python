@@ -103,6 +103,8 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `detailMicronsPerPixel`     | number | no       | Detail-image pixel size.               |
 | `comments`                  | string | yes      | Project comments.                      |
 
+Both pixel sizes must be finite numbers greater than zero.
+
 ### Project collections
 
 `project/stainings.json` is an array of:
