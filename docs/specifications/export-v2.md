@@ -38,7 +38,7 @@ data/                                                   # data module
   slices/{sliceId}/
     slice.json
     images.json
-    images/{imageId}__{sanitizedOriginalFilename}
+    images/{imageId}__{exportedFilename}
     detection/cell-mask.tif                             # optional per slice
 registration/                                           # registration module
   atlas/atlas-manifest.json                             # when an atlas exists
@@ -60,7 +60,7 @@ classification/                                         # classification module
 
 `manifest.json` and every `project/*.json` member are always present. Module directories exist only when their module is listed in `includedModules`. Individual registration, mask, classification result, and match members are conditional on the corresponding source artifact being available.
 
-The ZIP contains generated metadata and copied source objects. It is not a database backup. Image members are the processed image artifacts referenced by the export snapshot; the original filename and extension are retained in the member name after sanitizing `/` and `\` to `_`. Classifier model weights and other secret model artifacts are not exported.
+The ZIP contains generated metadata and copied source objects. It is not a database backup. Image members are the processed image artifacts referenced by the export snapshot. Classifier model weights and other secret model artifacts are not exported.
 
 ## Common metadata
 
@@ -158,7 +158,16 @@ For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `ani
 | `magnification`    | string  | Stored magnification label.                                 |
 | `originalFilename` | string  | Original uploaded filename.                                 |
 
-`archivePath` is exactly `data/slices/{sliceId}/images/{imageId}__{sanitizedOriginalFilename}` and must name an archive member. `sliceId` must match the containing directory and `stainingId` must exist in `project/stainings.json`. Image IDs and archive paths are unique within the export.
+`archivePath` is exactly `data/slices/{sliceId}/images/{imageId}__{exportedFilename}` and must name an archive member. `sliceId` must match the containing directory and `stainingId` must exist in `project/stainings.json`. Image IDs and archive paths are unique within the export.
+
+The exporter keeps the full `originalFilename` in JSON and builds the image member name as follows.
+
+1. Replace each `/` and `\` in the upload name with `_`.
+1. Compare the upload and stored file extensions case-insensitively, treating `.tif` and `.tiff` as equivalent. An extension is a final dot followed by one or more ASCII letters or digits. The stored extension defaults to `.tif` when absent.
+1. For matching formats, keep the upload extension exactly as written (for example, `scan.TIFF`). Otherwise append the lowercase stored extension to the sanitized name (for example, `brain1.czi.tif`).
+1. Reserve space for `{imageId}__` and the final extension. Keep the longest prefix of the remaining name that fits within 255 UTF-8 bytes total, without splitting a code point.
+
+The stored file URL is absent from `images.json`, so readers infer the candidate stored extension from the member name and verify the entire reconstructed path. Earlier v2 exports also permit the exact, untruncated sanitized upload name after `{imageId}__`, without an appended extension.
 
 `detection/cell-mask.tif` is present only when the slice has a cell-count mask. It is copied without decoding or transformation.
 
