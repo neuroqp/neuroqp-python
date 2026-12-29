@@ -4,6 +4,8 @@ NeuroQP provides an optional agent skill for writing Python analyses of project 
 
 Install the skill from the same Python environment as NeuroQP so its guidance matches the package version used by your analysis. Skill installation never updates the Python package, and the skill never updates itself automatically.
 
+If a download is interrupted, the installed skill stays unchanged. Check your connection and rerun the same `neuroqp skill update` command.
+
 ## Install the NeuroQP skill for Codex
 
 From the root of your analysis project, run:

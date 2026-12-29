@@ -164,7 +164,7 @@ Pandas is optional but convenient for analysis tables:
 python -m pip install pandas
 ```
 
-Build one row per analyzed slice, then aggregate to the animal level before comparing groups:
+Build one row per analyzed slice, then aggregate to the animal level before comparing groups. This example stops if any result lacks an animal assignment so you can resolve it before grouping.
 
 ```python
 import pandas as pd
@@ -183,6 +183,8 @@ with open_export("project.zip") as export:
     for info in classification.result_index:
         slice_ = export.slice(info.slice_id)
         animal = slice_.animal
+        if animal is None:
+            raise ValueError(f"Slice {slice_.id} has no assigned animal.")
         result = classification.load_result(slice_)
         detected_cells = int(result.cell_ids.size)
         positive_cells = int(result.is_positive.sum())
