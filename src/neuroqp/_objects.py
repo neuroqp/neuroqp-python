@@ -206,7 +206,7 @@ class Animal(_Bound[AnimalMetadata]):
 
     @property
     def slices(self) -> tuple[Slice, ...]:
-        return tuple(item for item in self._export.slices if item.animal.id == self.id)
+        return tuple(item for item in self._export.slices if item.animal_id == self.id)
 
     def _display_items(self) -> tuple[tuple[str, object], ...]:
         slice_count = sum(
@@ -280,8 +280,29 @@ class Slice(_Bound[SliceMetadata]):
         return self.metadata.name
 
     @property
-    def animal(self) -> Animal:
-        return self._export.animal(self.metadata.animal_id)
+    def animal_id(self) -> str | None:
+        self._export._ensure_open()
+        return self.metadata.animal_id
+
+    @property
+    def animal(self) -> Animal | None:
+        """Return the assigned animal, or ``None`` during setup."""
+
+        animal_id = self.animal_id
+        return self._export.animal(animal_id) if animal_id is not None else None
+
+    @property
+    def slice_coordinate_mm(self) -> float | None:
+        """Return the slice AP coordinate in millimetres, or ``None`` if unset."""
+
+        self._export._ensure_open()
+        return self.metadata.slice_coordinate_mm
+
+    @property
+    def ap_mm(self) -> float | None:
+        """Backward-compatible name for the AP coordinate."""
+
+        return self.slice_coordinate_mm
 
     @property
     def images(self) -> tuple[Image, ...]:
@@ -356,7 +377,7 @@ class SliceRegistration(_Display):
     detail_transform: DetailTransform | None
 
     @property
-    def slice_coordinate_mm(self) -> float:
+    def slice_coordinate_mm(self) -> float | None:
         if self.atlas_registration is not None:
             return self.atlas_registration.slice_coordinate_mm
         return self.slice.metadata.slice_coordinate_mm

@@ -135,8 +135,10 @@ The project retains its configured `atlasId` even when `registration` is omitted
 | Field      | Type   | Meaning                                       |
 | ---------- | ------ | --------------------------------------------- |
 | `_id`      | string | Slice database ID.                            |
-| `animalId` | string | Parent animal database ID.                    |
-| `apMm`     | number | Anterior-posterior coordinate in millimetres. |
+| `animalId` | string | Parent animal ID, omitted if unassigned.      |
+| `apMm`     | number | AP coordinate in mm, omitted if unset.        |
+
+A slice can lack either or both fields during setup. When present, `animalId` must identify an exported animal and `apMm` must be numeric. Neither accepts JSON null. The SDK represents omitted values as `None` and preserves a measured zero.
 
 `project/brain-regions.json` is an array of:
 
@@ -150,7 +152,7 @@ IDs are opaque strings. Consumers must not infer meaning from their shape.
 
 ## Data module
 
-For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `animalId`, `apMm`, and nullable `name`. Its first three values match the corresponding entry in `project/slices.json`.
+For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, optional `animalId` and `apMm`, and nullable `name`. The ID and both the presence and values of the optional fields must match the corresponding entry in `project/slices.json`.
 
 `data/slices/{sliceId}/images.json` is an array of:
 
@@ -187,8 +189,10 @@ The stored file URL is absent from `images.json`, so readers infer the candidate
 | Field      | Type     | Meaning                                                                 |
 | ---------- | -------- | ----------------------------------------------------------------------- |
 | `slideId`  | string   | Slice ID matching its directory.                                        |
-| `apMm`     | number   | Registered AP coordinate in millimetres.                                |
+| `apMm`     | number   | AP coordinate in mm, omitted when no position is available.             |
 | `pointsV2` | object[] | Landmarks with `imageXPx`, `imageYPx`, `atlasPlaneXMm`, `atlasPlaneYMm` |
+
+The exporter uses the slice coordinate when available, then the saved registration coordinate. If both are absent, it omits `apMm` instead of writing null. The registration and its landmarks remain available.
 
 `detail-to-whole-slice.json` contains `slideId` plus `corners`, an ordered array of `{x, y}` pixel coordinates. Registration and alignment files are independent and either may be absent for a slice.
 

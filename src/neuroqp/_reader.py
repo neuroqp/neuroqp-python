@@ -13,6 +13,7 @@ from ._project import ProjectExport
 from ._storage import Storage, StorageError, open_storage
 from ._validation import (
     _check_duplicates,
+    _check_slice_nulls,
     _cross_validate,
     _issue,
     _parse_list,
@@ -79,6 +80,8 @@ def _validate_data(
             images_path,
             issues,
         )
+        if slice_record is not None:
+            _check_slice_nulls(slice_record, slice_path, issues)
         detailed_slices.append(slice_record or slice_)
         images_by_slice[slice_.id] = images or ()
         if slice_record is not None and (
@@ -218,10 +221,19 @@ def _validate_registration(
                             "slideId",
                         )
                     )
+                if "apMm" in raw and raw["apMm"] is None:
+                    issues.append(
+                        _issue(
+                            registration_path,
+                            "invalid_field",
+                            "apMm cannot be null",
+                            "apMm",
+                        )
+                    )
                 try:
                     atlas_registrations[slice_.id] = AtlasRegistration(
                         slice_id=raw["slideId"],
-                        slice_coordinate_mm=raw["apMm"],
+                        slice_coordinate_mm=raw.get("apMm"),
                         landmarks=tuple(landmarks),
                     )
                 except (KeyError, ValidationError) as error:
