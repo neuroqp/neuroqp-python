@@ -196,6 +196,10 @@ The exporter uses the slice coordinate when available, then the saved registrati
 
 `detail-to-whole-slice.json` contains `slideId` plus `corners`, an ordered array of `{x, y}` pixel coordinates. Registration and alignment files are independent and either may be absent for a slice.
 
+The SDK keeps additional fields under their original names in `model_extra` on the atlas registration, its landmarks, the detail transform and its corners. Normalized fields take precedence over additional keys with the same name.
+
+For example, given a slice registration with an atlas registration, `registration.atlas_registration.model_extra` may contain `registrationId`, `registrationUpdatedAt`, `geometry`, `coordinateConvention`, `plane` and `sampledLabels`. A non-null `sampledLabels` value such as `section/manifest.json` is relative to the directory containing `atlas-registration.json`. The SDK retains the reference without following it or loading labels.
+
 ## Classification module
 
 ### Manifest and classifier metadata

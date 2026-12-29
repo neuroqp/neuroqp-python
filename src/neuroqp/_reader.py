@@ -34,6 +34,7 @@ from .models import (
     Module,
     Point,
     ProjectMetadata,
+    Record,
     RegistrationLandmark,
     Slice,
     Staining,
@@ -50,6 +51,7 @@ _REQUIRED = (
     "project/slices.json",
     "project/brain-regions.json",
 )
+_LANDMARK_COORDINATES = ("imageXPx", "imageYPx", "atlasPlaneXMm", "atlasPlaneYMm")
 
 
 def _validate_data(
@@ -139,6 +141,17 @@ def _validate_data(
     return tuple(detailed_slices), images_by_slice
 
 
+def _registration_extras(
+    raw: dict[str, object], model: type[Record], *wire_fields: str
+) -> dict[str, object]:
+    """Keep additive fields without shadowing normalized coordinates or IDs."""
+    return {
+        key: value
+        for key, value in raw.items()
+        if key not in wire_fields and key not in model.model_fields
+    }
+
+
 def _validate_registration(
     storage: Storage,
     manifest: Manifest,
@@ -191,6 +204,9 @@ def _validate_registration(
                                     x=point["atlasPlaneXMm"],
                                     y=point["atlasPlaneYMm"],
                                 ),
+                                **_registration_extras(
+                                    point, RegistrationLandmark, *_LANDMARK_COORDINATES
+                                ),
                             )
                             for point in points
                         ]
@@ -235,6 +251,9 @@ def _validate_registration(
                         slice_id=raw["slideId"],
                         slice_coordinate_mm=raw.get("apMm"),
                         landmarks=tuple(landmarks),
+                        **_registration_extras(
+                            raw, AtlasRegistration, "slideId", "apMm", "pointsV2"
+                        ),
                     )
                 except (KeyError, ValidationError) as error:
                     issues.append(
@@ -263,6 +282,7 @@ def _validate_registration(
                         corners=tuple(
                             Point.model_validate(point) for point in raw["corners"]
                         ),
+                        **_registration_extras(raw, DetailTransform, "slideId"),
                     )
                 except (KeyError, TypeError, ValidationError) as error:
                     issues.append(
