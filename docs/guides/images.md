@@ -216,7 +216,7 @@ Check `pixel_size_source` before converting distances. With `awaiting_atlas_fit`
 
 ## Load the cell mask
 
-A slice may contain the shared cell-count detection mask:
+`slice_.cell_mask` returns the shared cell-count detection mask when the export includes the data module and the mask file exists for that slice. Otherwise it returns `None`.
 
 ```python
 from tifffile import imread

@@ -117,7 +117,8 @@ class Manifest(Record):
     included_modules
         Modules actually included in the export.
     atlas
-        Atlas identity when the project has an atlas, otherwise ``None``.
+        Exported atlas identity, or ``None`` when omitted. The configured
+        atlas ID remains available as ``ProjectMetadata.atlas_id``.
     selected_classifier_head_ids_by_staining
         Mapping from staining IDs to selected classifier IDs.
     linked_training_run_ids_by_staining
