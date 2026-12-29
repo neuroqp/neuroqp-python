@@ -18,6 +18,7 @@ from .models import (
     Atlas,
     AtlasRegistration,
     DetailTransform,
+    Module,
     ValidationIssue,
     ValidationReport,
 )
@@ -323,6 +324,8 @@ class Slice(_Bound[SliceMetadata]):
 
     @property
     def cell_mask(self) -> FileArtifact | None:
+        if Module.DATA not in self._export.manifest.included_modules:
+            return None
         path = f"data/slices/{self.id}/detection/cell-mask.tif"
         if path in self._export.members:
             return FileArtifact(self._export, path)
