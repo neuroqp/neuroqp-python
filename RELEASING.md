@@ -46,7 +46,8 @@ Merging the pull request does not publish the package.
 ## CI coverage
 
 Pull requests run quality, package, documentation and CodeQL checks alongside
-the three test jobs below. New commits cancel superseded runs for that PR.
+the three test jobs below. New commits cancel earlier automatic runs for that PR.
+Manual retries run separately, so retrying an older commit cannot cancel the latest run.
 Dependency changes also trigger the existing dependency audit.
 
 | Runner | Pull requests | Nightly, manual CI and release tags |

@@ -8,7 +8,8 @@ on:
   workflow_call:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  # A manual retry of an old commit must not displace the latest PR run.
+  group: ci-${{ github.run_attempt == '1' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
