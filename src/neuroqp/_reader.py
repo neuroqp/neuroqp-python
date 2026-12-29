@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from ._classification import _ClassificationData, _MatchData
 from ._classification_reader import _validate_classification
+from ._image_paths import _valid_image_path
 from ._project import ProjectExport
 from ._storage import Storage, StorageError, open_storage
 from ._validation import (
@@ -98,8 +99,6 @@ def _validate_data(
         for index, image in enumerate(images or ()):
             image_ids.append(image.id)
             archive_paths.append(image.archive_path)
-            sanitized = image.original_filename.replace("/", "_").replace("\\", "_")
-            expected = f"{base}/images/{image.id}__{sanitized}"
             if image.slice_id != slice_.id:
                 issues.append(
                     _issue(
@@ -118,12 +117,12 @@ def _validate_data(
                         f"{index}.stainingId",
                     )
                 )
-            if image.archive_path != expected:
+            if not _valid_image_path(image, base):
                 issues.append(
                     _issue(
                         images_path,
                         "invalid_archive_path",
-                        f"archivePath must be {expected}",
+                        "archivePath does not match the exported image name",
                         f"{index}.archivePath",
                     )
                 )
