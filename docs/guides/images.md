@@ -214,7 +214,7 @@ Treat `None` as an unrecognized or custom image label. Do not infer physical sca
 
 ## Load the cell mask
 
-A slice may contain the shared cell-count detection mask:
+`slice_.cell_mask` returns the shared cell-count detection mask when the export includes the data module and the mask file exists for that slice. Otherwise it returns `None`.
 
 ```python
 from tifffile import imread

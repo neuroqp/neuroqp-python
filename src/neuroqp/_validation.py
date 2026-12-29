@@ -15,6 +15,7 @@ from .models import (
     ExportLimits,
     ExportMetadata,
     Manifest,
+    Module,
     ProjectMetadata,
     Slice,
     Staining,
@@ -272,7 +273,11 @@ def _cross_validate(
         if (
             project is not None
             and project.atlas_id is not None
-            and (manifest.atlas is None or project.atlas_id != manifest.atlas.id)
+            and (
+                Module.REGISTRATION in manifest.included_modules
+                if manifest.atlas is None
+                else project.atlas_id != manifest.atlas.id
+            )
         ):
             issues.append(
                 _issue(

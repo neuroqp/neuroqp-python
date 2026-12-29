@@ -74,7 +74,7 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `project`                             | object          | `{id, slug, name}` strings.                                 |
 | `projectMetadataPath`                 | string          | Exactly `project/export.json`.                              |
 | `includedModules`                     | string[]        | Ordered subset of `data`, `registration`, `classification`. |
-| `atlas`                               | object or null  | `{id, key, version, name}` when configured.                 |
+| `atlas`                               | object or null  | `{id, key, version, name}` when exported.                   |
 | `selectedClassifierHeadIdsByStaining` | object          | Staining ID to selected classifier-head ID.                 |
 | `linkedTrainingRunIdsByStaining`      | object          | Staining ID to training-run ID or null.                     |
 
@@ -104,6 +104,8 @@ The exporter records `exportedAt` separately when it builds `manifest.json` and 
 | `detailImageLabel`          | string | no       | Human label for detail images.         |
 | `detailMicronsPerPixel`     | number | no       | Detail-image pixel size.               |
 | `comments`                  | string | yes      | Project comments.                      |
+
+The project retains its configured `atlasId` even when `registration` is omitted. In that case the exporter writes `atlas: null` in `manifest.json`. If `atlasId` is non-null, a manifest atlas is required when `registration` is included, and any supplied atlas must have the same ID.
 
 ### Project collections
 
@@ -212,7 +214,7 @@ Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `st
 - `sourceLineage`, either `{kind: "shared_detection", cellCountId}` or `{kind: "independent_detection", cellDetectionRunId}`;
 - nullable `onCount`, `offCount`, and `threshold`;
 - numeric-millisecond `timestamp`;
-- `npzPath`, which exactly names the slice result member.
+- `npzPath`, which must name the existing member `classification/stainings/{stainingId}/results/slices/{sliceId}.npz` exactly.
 
 Classification NPZ members use these arrays:
 
@@ -231,6 +233,8 @@ All length-`N` arrays align by index. Required numeric arrays must be loadable w
 ### Match index and NPZ
 
 `matches/{pairKey}/match.json` contains `pairKey`, `stainingA`, `stainingB`, `exclusions`, and `slices`. A slice entry contains `sliceId`, `sliceName`, `sideA` and `sideB` staining/detection identities and nullable unmatched counts, `algorithmVersion`, `overlapThreshold`, numeric-millisecond `timestamp`, nullable `candidatePairCount` and `matchedCount`, and `npzPath`. The side order records the actual NPZ orientation and may differ from the lexical staining order.
+
+`npzPath` must name the existing member `classification/matches/{pairKey}/slices/{sliceId}.npz` exactly. Use the exported `pairKey` regardless of the slice's side order.
 
 Match NPZ members use scalar `schema_version` (`int32`), `algorithm_version` (Unicode), and `overlap_threshold` (`float32`), plus aligned `(M,)` arrays:
 
