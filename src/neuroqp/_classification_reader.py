@@ -12,6 +12,7 @@ from ._validation import (
     _parse_list,
     _parse_model,
     _read_json,
+    _read_json_object,
     _read_jsonl,
 )
 from .models import (
@@ -67,8 +68,8 @@ def _validate_classification(
     issues: list[ValidationIssue],
 ) -> tuple[tuple[_ClassificationData, ...], tuple[_MatchData, ...]]:
     path = "classification/manifest.json"
-    value = _read_json(storage, path, limits, issues)
-    if not isinstance(value, dict):
+    value = _read_json_object(storage, path, limits, issues)
+    if value is None:
         return (), ()
     if value.get("exportVersion") != "v2":
         issues.append(_issue(path, "unsupported_version", "exportVersion must be v2"))
@@ -147,11 +148,13 @@ def _validate_classification(
             limits,
             issues,
         )
-        index_value = _read_json(storage, paths["resultIndexPath"], limits, issues)
+        index_value = _read_json_object(
+            storage, paths["resultIndexPath"], limits, issues
+        )
         result_index: tuple[ClassificationResultInfo, ...] | None = None
         index_staining_id: str | None = None
         index_classifier_id: str | None = None
-        if isinstance(index_value, dict):
+        if index_value is not None:
             index_staining_id = _reference_id(
                 index_value.get("staining"),
                 paths["resultIndexPath"],
@@ -302,8 +305,8 @@ def _validate_classification(
                 )
             )
             continue
-        match_value = _read_json(storage, match_path, limits, issues)
-        if not isinstance(match_value, dict):
+        match_value = _read_json_object(storage, match_path, limits, issues)
+        if match_value is None:
             continue
         pair_key = match_value.get("pairKey")
         manifest_staining_a = _reference_id(

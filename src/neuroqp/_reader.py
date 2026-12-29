@@ -19,6 +19,7 @@ from ._validation import (
     _parse_list,
     _parse_model,
     _read_json,
+    _read_json_object,
 )
 from .errors import InvalidExportError, UnsupportedVersionError
 from .models import (
@@ -160,9 +161,9 @@ def _validate_registration(
     issues: list[ValidationIssue],
 ) -> tuple[Atlas | None, dict[str, AtlasRegistration], dict[str, DetailTransform]]:
     path = "registration/atlas/atlas-manifest.json"
-    value = _read_json(storage, path, limits, issues)
+    value = _read_json_object(storage, path, limits, issues)
     atlas: Atlas | None = None
-    if isinstance(value, dict):
+    if value is not None:
         if manifest.atlas is not None:
             for field in ("id", "key", "version", "name"):
                 if value.get(field) != getattr(manifest.atlas, field):
@@ -191,8 +192,8 @@ def _validate_registration(
         base = f"registration/slices/{slice_.id}"
         registration_path = f"{base}/atlas-registration.json"
         if registration_path in storage.members:
-            raw = _read_json(storage, registration_path, limits, issues)
-            if isinstance(raw, dict):
+            raw = _read_json_object(storage, registration_path, limits, issues)
+            if raw is not None:
                 landmarks: list[RegistrationLandmark] = []
                 points = raw.get("pointsV2")
                 if isinstance(points, list):
@@ -265,8 +266,8 @@ def _validate_registration(
                     )
         transform_path = f"{base}/detail-to-whole-slice.json"
         if transform_path in storage.members:
-            raw = _read_json(storage, transform_path, limits, issues)
-            if isinstance(raw, dict):
+            raw = _read_json_object(storage, transform_path, limits, issues)
+            if raw is not None:
                 if raw.get("slideId") != slice_.id:
                     issues.append(
                         _issue(

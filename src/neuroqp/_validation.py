@@ -48,12 +48,30 @@ def _read_json(
         issues.extend(error.issues)
         return None
     try:
-        return json.loads(data.decode("utf-8"))
+        value = json.loads(data.decode("utf-8"))
+        if value is None:
+            issues.append(_issue(path, "invalid_field", "JSON member cannot be null"))
+        return value
     except UnicodeDecodeError as error:
         issues.append(_issue(path, "invalid_utf8", str(error)))
     except json.JSONDecodeError as error:
         issues.append(_issue(path, "invalid_json", error.msg, f"line {error.lineno}"))
     return None
+
+
+def _read_json_object(
+    storage: Storage,
+    path: str,
+    limits: ExportLimits,
+    issues: list[ValidationIssue],
+) -> dict[str, Any] | None:
+    value = _read_json(storage, path, limits, issues)
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        issues.append(_issue(path, "invalid_field", "expected a JSON object"))
+        return None
+    return value
 
 
 def _read_jsonl[ModelT: BaseModel](
@@ -85,6 +103,16 @@ def _read_jsonl[ModelT: BaseModel](
         except json.JSONDecodeError as error:
             issues.append(
                 _issue(path, "invalid_json", error.msg, f"line {line_number}")
+            )
+            continue
+        if not isinstance(value, dict):
+            issues.append(
+                _issue(
+                    path,
+                    "invalid_field",
+                    "expected a JSON object",
+                    f"line {line_number}",
+                )
             )
             continue
         record = _parse_model(model, value, path, issues, prefix=f"{line_number}.")
