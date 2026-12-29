@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from ._classification import _ClassificationData, _MatchData
 from ._classification_reader import _validate_classification
@@ -42,7 +42,7 @@ from .models import (
     ValidationReport,
 )
 
-_REQUIRED = (
+_MANIFEST, _EXPORT, _PROJECT, _STAININGS, _ANIMALS, _SLICES, _BRAIN_REGIONS = (
     "manifest.json",
     "project/export.json",
     "project/project.json",
@@ -300,53 +300,30 @@ def _load(
         storage = open_storage(Path(source), limits)
     except StorageError as error:
         return None, ValidationReport(issues=tuple(error.issues))
-    for path in _REQUIRED:
-        if path not in storage.members:
-            issues.append(_issue(path, "missing_member", "required member is missing"))
-    values = {
-        path: _read_json(storage, path, limits, issues)
-        for path in _REQUIRED
-        if path in storage.members
-    }
-    manifest = _parse_model(
-        Manifest, values.get("manifest.json"), "manifest.json", issues
-    )
-    metadata = _parse_model(
-        ExportMetadata,
-        values.get("project/export.json"),
-        "project/export.json",
-        issues,
-    )
-    project = _parse_model(
-        ProjectMetadata,
-        values.get("project/project.json"),
-        "project/project.json",
-        issues,
-    )
-    stainings = _parse_list(
-        Staining,
-        values.get("project/stainings.json"),
-        "project/stainings.json",
-        issues,
-    )
-    animals = _parse_list(
-        Animal,
-        values.get("project/animals.json"),
-        "project/animals.json",
-        issues,
-    )
-    slices = _parse_list(
-        Slice,
-        values.get("project/slices.json"),
-        "project/slices.json",
-        issues,
-    )
-    brain_regions = _parse_list(
-        BrainRegion,
-        values.get("project/brain-regions.json"),
-        "project/brain-regions.json",
-        issues,
-    )
+
+    # Keep missing members first, then read errors, then model errors.
+    read_issues: list[ValidationIssue] = []
+    model_issues: list[ValidationIssue] = []
+
+    def read(path: str) -> object:
+        target = read_issues if path in storage.members else issues
+        return _read_json(storage, path, limits, target)
+
+    def record[T: BaseModel](model: type[T], path: str) -> T | None:
+        return _parse_model(model, read(path), path, model_issues)
+
+    def records[T: BaseModel](model: type[T], path: str) -> tuple[T, ...] | None:
+        return _parse_list(model, read(path), path, model_issues)
+
+    manifest = record(Manifest, _MANIFEST)
+    metadata = record(ExportMetadata, _EXPORT)
+    project = record(ProjectMetadata, _PROJECT)
+    stainings = records(Staining, _STAININGS)
+    animals = records(Animal, _ANIMALS)
+    slices = records(Slice, _SLICES)
+    brain_regions = records(BrainRegion, _BRAIN_REGIONS)
+    issues.extend(read_issues)
+    issues.extend(model_issues)
     _cross_validate(
         manifest,
         metadata,
