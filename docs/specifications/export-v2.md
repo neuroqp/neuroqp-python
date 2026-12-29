@@ -247,7 +247,9 @@ Classification NPZ members use these arrays:
 | `threshold`   | `(1,)` | `float32`                | Classification threshold.                   |
 | `staining`    | `(1,)` | legacy object or Unicode | Redundant staining name.                    |
 
-All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode. `onCount + offCount == N`; when counts and threshold are present, `is_on` agrees with `intensities >= threshold`.
+All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode.
+
+Each non-null count must agree with `is_on`. When the index threshold is present, the NPZ threshold must equal its float32 representation. The producer computes `is_on` by comparing `intensities >= threshold` at the precision of the JSON cutoff before rounding it for storage. For v2 compatibility, readers also accept a mask computed with the stored threshold. One comparison must explain the entire slice. If the index threshold is null, use the NPZ threshold alone.
 
 ### Match index and NPZ
 

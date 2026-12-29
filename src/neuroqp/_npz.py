@@ -70,6 +70,15 @@ def _array(
     return value.copy()
 
 
+def _matches_stored_threshold(indexed: float, stored: float) -> bool:
+    # An overflowing JSON number must not match an infinite NPZ value.
+    with np.errstate(over="raise"):
+        try:
+            return float(np.float32(indexed)) == stored
+        except FloatingPointError:
+            return False
+
+
 def _load_classification(
     storage: Storage, info: ClassificationResultInfo
 ) -> ClassificationResult:
@@ -118,20 +127,28 @@ def _load_classification(
             "is_on",
         )
     threshold = float(threshold_array[0])
-    is_positive = raw_positive.astype(bool)
-    if not np.array_equal(is_positive, probabilities >= threshold):
-        _invalid(
-            info.npz_path,
-            "threshold_mismatch",
-            "is_on does not agree with intensities >= threshold",
-            "is_on",
-        )
-    if info.threshold is not None and not np.isclose(info.threshold, threshold):
+    if info.threshold is not None and not _matches_stored_threshold(
+        info.threshold, threshold
+    ):
         _invalid(
             info.npz_path,
             "threshold_mismatch",
             "array threshold does not agree with result index",
             "threshold",
+        )
+    is_positive = raw_positive.astype(bool)
+    # NumPy 2 would round a Python float cutoff to the array's float32 dtype.
+    cutoff = info.threshold if info.threshold is not None else threshold
+    matches = np.array_equal(is_positive, probabilities >= np.float64(cutoff))
+    # The original v2 stored-cutoff rule can differ only after rounding down.
+    if not matches and cutoff > threshold:
+        matches = np.array_equal(is_positive, probabilities >= threshold)
+    if not matches:
+        _invalid(
+            info.npz_path,
+            "threshold_mismatch",
+            "is_on does not agree with intensities >= threshold",
+            "is_on",
         )
     if info.on_count is not None and info.on_count != int(is_positive.sum()):
         _invalid(
