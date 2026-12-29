@@ -204,6 +204,17 @@ class ProjectMetadata(Record):
     detail_microns_per_pixel: float = Field(alias="detailMicronsPerPixel")
     comments: str | None
 
+    @property
+    def pixel_size_source(self) -> str | None:
+        """Source of both pixel sizes, or ``None`` if unspecified.
+
+        With ``awaiting_atlas_fit``, both values are nominal presets.
+        """
+
+        # Keep the original additive field available to callers via model_extra.
+        source = (self.model_extra or {}).get("pixelSizeSource")
+        return source if isinstance(source, str) else None
+
 
 class Staining(Record):
     """Store the identifier and human-readable name of one staining."""

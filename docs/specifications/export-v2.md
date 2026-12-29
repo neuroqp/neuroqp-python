@@ -94,6 +94,8 @@ The exporter records `exportedAt` separately when it builds `manifest.json` and 
 
 ### `project/project.json`
 
+`pixelSizeSource` can be `entered`, `atlas_fit`, or `awaiting_atlas_fit`. With `awaiting_atlas_fit`, both pixel sizes are nominal presets pending confirmation of the atlas fit. A null or missing source (older exports) leaves provenance unknown. Readers preserve unrecognized source strings.
+
 | Field                       | Type   | Nullable | Meaning                                |
 | --------------------------- | ------ | -------- | -------------------------------------- |
 | `name`                      | string | no       | Project name.                          |
@@ -103,6 +105,7 @@ The exporter records `exportedAt` separately when it builds `manifest.json` and 
 | `wholeSliceMicronsPerPixel` | number | no       | Whole-slice pixel size.                |
 | `detailImageLabel`          | string | no       | Human label for detail images.         |
 | `detailMicronsPerPixel`     | number | no       | Detail-image pixel size.               |
+| `pixelSizeSource`           | string | yes      | Source of both pixel sizes.            |
 | `comments`                  | string | yes      | Project comments.                      |
 
 The project retains its configured `atlasId` even when `registration` is omitted. In that case the exporter writes `atlas: null` in `manifest.json`. If `atlasId` is non-null, a manifest atlas is required when `registration` is included, and any supplied atlas must have the same ID.
