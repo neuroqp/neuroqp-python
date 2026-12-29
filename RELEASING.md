@@ -35,19 +35,38 @@ Normal pull requests do not change the package version. During development,
 | Ref | Purpose | Automation |
 | --- | --- | --- |
 | Feature or Dependabot branch | Proposed source change | CI and CodeQL on the pull request |
-| `main` | Reviewed source and the next development version | CI and CodeQL; compatible skill changes may update `docs-site` |
+| `main` | Reviewed source and the next development version | Nightly full CI and CodeQL. Compatible skill changes may update `docs-site` on merge |
 | `release/<version>` | Version and changelog changes for one release | Normal pull-request checks |
-| `v<version>` tag | Explicit publication authorization | Package build, attestation, PyPI, GitHub release, and versioned docs |
+| `v<version>` tag | Explicit publication authorization | Package build, full CI and CodeQL before attestation, PyPI, GitHub release, and versioned docs |
 | `docs-site` | Generated static site; never edit manually | Vercel production deployment |
 
 The release tag is pushed manually after the release pull request is merged.
 Merging the pull request does not publish the package.
 
+## CI coverage
+
+Pull requests run quality, package, documentation and CodeQL checks alongside
+the three test jobs below. New commits cancel superseded runs for that PR.
+Dependency changes also trigger the existing dependency audit.
+
+| Runner | Pull requests | Nightly, manual CI and release tags |
+| --- | --- | --- |
+| Ubuntu | 3.12, 3.14 | 3.12, 3.13, 3.14 |
+| Windows | 3.14 | 3.12, 3.14 |
+| macOS | — | 3.12, 3.14 |
+
+For platform-sensitive changes, use **Actions → CI → Run workflow** and select
+the branch to run all seven test jobs before merging. This does not publish
+anything. The release workflow always checks the tagged commit itself.
+
 ## One-time external configuration
 
 ### GitHub
 
-- Protect `main`: require a pull request and current CI and CodeQL checks.
+- Require a pull request up to date with `main`. Both the repository ruleset
+  and branch protection require `quality`, `package`, `documentation` and the
+  three PR test jobs above. Branch protection also requires CodeQL's
+  `analyze (python)` check.
 - Prevent force pushes and branch deletion.
 - Keep the `pypi` environment. Its deployment must require maintainer approval.
 
@@ -139,8 +158,8 @@ git push origin "v$VERSION"
 The tag starts `.github/workflows/release.yml`, which:
 
 1. Refuses development versions and mismatched tags.
-2. Runs the checks and builds the wheel and source distribution.
-3. Attests the distributions.
+2. Builds the wheel and source distribution, then runs full CI and CodeQL.
+3. Attests the distributions only after both workflows succeed.
 4. Publishes them to PyPI through Trusted Publishing.
 5. Creates the GitHub release and attaches the distributions.
 6. Publishes the minor documentation slot and `latest` alias to `docs-site`.
