@@ -184,7 +184,6 @@ def _cross_validate(
     if manifest is not None and metadata is not None:
         comparisons = (
             ("exportVersion", manifest.export_version, metadata.export_version),
-            ("exportedAt", manifest.exported_at, metadata.exported_at),
             ("exportId", manifest.export_id, metadata.export_id),
             ("projectId", manifest.project.id, metadata.project_id),
             (

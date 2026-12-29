@@ -90,6 +90,8 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `requestedModules`                    | string[]        | Same module set as `includedModules`.      |
 | `selectedClassifierHeadIdsByStaining` | object          | Same selection map as the root manifest.   |
 
+The exporter records `exportedAt` separately when it builds `manifest.json` and `project/export.json`. Both timestamps must be valid, but they may differ. The SDK exposes the manifest time as `export.exported_at` and the project metadata time as `export.metadata.exported_at`. The `neuroqp inspect` command reports the manifest time.
+
 ### `project/project.json`
 
 | Field                       | Type   | Nullable | Meaning                                |
