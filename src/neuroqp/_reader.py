@@ -8,10 +8,12 @@ from pydantic import BaseModel, ValidationError
 
 from ._classification import _ClassificationData, _MatchData
 from ._classification_reader import _validate_classification
+from ._image_paths import _valid_image_path
 from ._project import ProjectExport
 from ._storage import Storage, StorageError, open_storage
 from ._validation import (
     _check_duplicates,
+    _check_slice_nulls,
     _cross_validate,
     _issue,
     _parse_list,
@@ -32,6 +34,7 @@ from .models import (
     Module,
     Point,
     ProjectMetadata,
+    Record,
     RegistrationLandmark,
     Slice,
     Staining,
@@ -48,6 +51,7 @@ _MANIFEST, _EXPORT, _PROJECT, _STAININGS, _ANIMALS, _SLICES, _BRAIN_REGIONS = (
     "project/slices.json",
     "project/brain-regions.json",
 )
+_LANDMARK_COORDINATES = ("imageXPx", "imageYPx", "atlasPlaneXMm", "atlasPlaneYMm")
 
 
 def _validate_data(
@@ -78,6 +82,8 @@ def _validate_data(
             images_path,
             issues,
         )
+        if slice_record is not None:
+            _check_slice_nulls(slice_record, slice_path, issues)
         detailed_slices.append(slice_record or slice_)
         images_by_slice[slice_.id] = images or ()
         if slice_record is not None and (
@@ -95,8 +101,6 @@ def _validate_data(
         for index, image in enumerate(images or ()):
             image_ids.append(image.id)
             archive_paths.append(image.archive_path)
-            sanitized = image.original_filename.replace("/", "_").replace("\\", "_")
-            expected = f"{base}/images/{image.id}__{sanitized}"
             if image.slice_id != slice_.id:
                 issues.append(
                     _issue(
@@ -115,12 +119,12 @@ def _validate_data(
                         f"{index}.stainingId",
                     )
                 )
-            if image.archive_path != expected:
+            if not _valid_image_path(image, base):
                 issues.append(
                     _issue(
                         images_path,
                         "invalid_archive_path",
-                        f"archivePath must be {expected}",
+                        "archivePath does not match the exported image name",
                         f"{index}.archivePath",
                     )
                 )
@@ -135,6 +139,17 @@ def _validate_data(
     for label, values in (("imageId", image_ids), ("archivePath", archive_paths)):
         _check_duplicates("data", label, values, issues, code="duplicate_image")
     return tuple(detailed_slices), images_by_slice
+
+
+def _registration_extras(
+    raw: dict[str, object], model: type[Record], *wire_fields: str
+) -> dict[str, object]:
+    """Keep additive fields without shadowing normalized coordinates or IDs."""
+    return {
+        key: value
+        for key, value in raw.items()
+        if key not in wire_fields and key not in model.model_fields
+    }
 
 
 def _validate_registration(
@@ -189,6 +204,9 @@ def _validate_registration(
                                     x=point["atlasPlaneXMm"],
                                     y=point["atlasPlaneYMm"],
                                 ),
+                                **_registration_extras(
+                                    point, RegistrationLandmark, *_LANDMARK_COORDINATES
+                                ),
                             )
                             for point in points
                         ]
@@ -219,11 +237,23 @@ def _validate_registration(
                             "slideId",
                         )
                     )
+                if "apMm" in raw and raw["apMm"] is None:
+                    issues.append(
+                        _issue(
+                            registration_path,
+                            "invalid_field",
+                            "apMm cannot be null",
+                            "apMm",
+                        )
+                    )
                 try:
                     atlas_registrations[slice_.id] = AtlasRegistration(
                         slice_id=raw["slideId"],
-                        slice_coordinate_mm=raw["apMm"],
+                        slice_coordinate_mm=raw.get("apMm"),
                         landmarks=tuple(landmarks),
+                        **_registration_extras(
+                            raw, AtlasRegistration, "slideId", "apMm", "pointsV2"
+                        ),
                     )
                 except (KeyError, ValidationError) as error:
                     issues.append(
@@ -252,6 +282,7 @@ def _validate_registration(
                         corners=tuple(
                             Point.model_validate(point) for point in raw["corners"]
                         ),
+                        **_registration_extras(raw, DetailTransform, "slideId"),
                     )
                 except (KeyError, TypeError, ValidationError) as error:
                     issues.append(

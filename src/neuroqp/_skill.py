@@ -11,10 +11,10 @@ import shutil
 import stat
 import tempfile
 import time
-import urllib.error
 import urllib.request
 import zipfile
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path, PurePosixPath
 from typing import Literal, cast
 from urllib.parse import urlparse
@@ -129,7 +129,13 @@ def update_skill(
     if not outdated:
         return ()
 
-    archive = _download(remote.url)
+    try:
+        archive = _download(remote.url)
+    except (OSError, HTTPException) as error:
+        raise SkillError(
+            "could not download the skill bundle. Check your connection and retry."
+        ) from error
+
     digest = hashlib.sha256(archive).hexdigest()
     if digest != remote.sha256:
         raise SkillError("downloaded skill archive failed SHA-256 verification")
@@ -245,7 +251,7 @@ def _fetch_manifest(*, force: bool) -> RemoteManifest:
     try:
         payload = _download(_MANIFEST_URL)
         manifest = _parse_manifest(payload)
-    except (OSError, SkillError, urllib.error.URLError) as error:
+    except (OSError, HTTPException, SkillError) as error:
         raise SkillError("could not check NeuroQP skill updates") from error
 
     try:

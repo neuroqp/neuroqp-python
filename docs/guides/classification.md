@@ -59,7 +59,19 @@ The arrays align by row:
 | `probabilities` | `(N,)` | Classifier probability for each cell |
 | `is_positive` | `(N,)` | Authoritative positive/negative classification |
 
-For a row index `i`, all four arrays describe the same detected cell. `is_positive` is validated against `probabilities >= result.threshold`; use it when you want the classification exported by NeuroQP. Apply a different probability threshold only when your analysis intentionally reclassifies the cells.
+For a row index `i`, all four arrays describe the same detected cell. Use `result.is_positive` for the exported classification. Apply a different threshold only when your analysis intentionally reclassifies the cells.
+
+NeuroQP compares probabilities against the cutoff in `result.metadata.threshold` before storing a float32 copy in `result.threshold`. For example, a probability of `0.699999988079071` falls below a cutoff of `0.7` but equals its float32 copy. To reproduce the producer's comparison with NumPy 2, use a NumPy float64 scalar so the array comparison preserves the cutoff's precision.
+
+```python
+import numpy as np
+
+cutoff = result.metadata.threshold
+if cutoff is not None:
+    producer_mask = result.probabilities >= np.float64(cutoff)
+```
+
+For v2 compatibility, the SDK also accepts a whole mask computed with the stored float32 threshold. When the index threshold is null, only the stored threshold is available for validation.
 
 Centroid coordinates use the source detection image or mask coordinate system. `(0, 0)` is the top-left, x increases to the right, and y increases downward. They are pixels, not micrometres or atlas coordinates. NeuroQP Python does not yet transform these centroids into atlas space.
 
@@ -152,7 +164,7 @@ Pandas is optional but convenient for analysis tables:
 python -m pip install pandas
 ```
 
-Build one row per analyzed slice, then aggregate to the animal level before comparing groups:
+Build one row per analyzed slice, then aggregate to the animal level before comparing groups. This example stops if any result lacks an animal assignment so you can resolve it before grouping.
 
 ```python
 import pandas as pd
@@ -171,6 +183,8 @@ with open_export("project.zip") as export:
     for info in classification.result_index:
         slice_ = export.slice(info.slice_id)
         animal = slice_.animal
+        if animal is None:
+            raise ValueError(f"Slice {slice_.id} has no assigned animal.")
         result = classification.load_result(slice_)
         detected_cells = int(result.cell_ids.size)
         positive_cells = int(result.is_positive.sum())
