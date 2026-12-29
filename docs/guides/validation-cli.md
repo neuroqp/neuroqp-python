@@ -219,6 +219,8 @@ else:
 
 Metadata, cross-references, container safety, and result indexes are checked during `validate_export()`. Classification and match NPZ arrays remain lazy and are checked when `load_result()` or `load_results()` reads them.
 
+Catch `InvalidExportError` around these calls even if metadata validation passed. For an unreadable NPZ, `error.report.issues` identifies the result path with code `invalid_npz`. If a required array or scalar cannot be read, the issue has code `invalid_array` and names the member in `field`.
+
 ## Resource limits
 
 Use `ExportLimits` only when a trusted export has unusually large metadata or an unusual number of members:
