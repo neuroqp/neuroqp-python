@@ -208,13 +208,12 @@ Each match entry contains `pairKey`, `stainingA`, `stainingB`, `matchPath`, and 
 
 ### Training data
 
-`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and nullable `trainingRun`. A training run may contain:
+`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and `trainingRun`. When no run is linked, `trainingRun` is null. A linked run always contains `id` and `status`. The exporter can include either, both, or neither of these metric groups.
 
-- `id`, `status`, `trainingDurationMs`;
-- `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`);
-- `recordedSampleCounts`;
-- numeric-array `histories`;
-- `coverage`, `confidence`, and `convergence` metric objects.
+- Final metrics include `trainingDurationMs` and `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`).
+- Raw metrics include `recordedSampleCounts` and numeric-array `histories`. The exporter can also include `coverage`, `confidence`, and `convergence` metric objects.
+
+The exporter omits unavailable groups. The SDK returns `None` for omitted fields and preserves measured zeros and empty histories. To preserve omissions when serializing a run, use `run.model_dump(by_alias=True, exclude_unset=True)`.
 
 Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `stainingId`, `stainingName`, nullable numeric `cellId`, optional `cellDetectionRunId`, `label` (`on` or `off`), and numeric-millisecond `createdAt`. The file may be empty.
 
