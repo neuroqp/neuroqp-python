@@ -74,7 +74,7 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `project`                             | object          | `{id, slug, name}` strings.                                 |
 | `projectMetadataPath`                 | string          | Exactly `project/export.json`.                              |
 | `includedModules`                     | string[]        | Ordered subset of `data`, `registration`, `classification`. |
-| `atlas`                               | object or null  | `{id, key, version, name}` when configured.                 |
+| `atlas`                               | object or null  | `{id, key, version, name}` when exported.                   |
 | `selectedClassifierHeadIdsByStaining` | object          | Staining ID to selected classifier-head ID.                 |
 | `linkedTrainingRunIdsByStaining`      | object          | Staining ID to training-run ID or null.                     |
 
@@ -102,6 +102,8 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `detailImageLabel`          | string | no       | Human label for detail images.         |
 | `detailMicronsPerPixel`     | number | no       | Detail-image pixel size.               |
 | `comments`                  | string | yes      | Project comments.                      |
+
+The project retains its configured `atlasId` even when `registration` is omitted. In that case the exporter writes `atlas: null` in `manifest.json`. If `atlasId` is non-null, a manifest atlas is required when `registration` is included, and any supplied atlas must have the same ID.
 
 ### Project collections
 
