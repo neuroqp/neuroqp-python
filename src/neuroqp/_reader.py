@@ -8,10 +8,12 @@ from pydantic import ValidationError
 
 from ._classification import _ClassificationData, _MatchData
 from ._classification_reader import _validate_classification
+from ._image_paths import _valid_image_path
 from ._project import ProjectExport
 from ._storage import Storage, StorageError, open_storage
 from ._validation import (
     _check_duplicates,
+    _check_slice_nulls,
     _cross_validate,
     _issue,
     _parse_list,
@@ -80,6 +82,8 @@ def _validate_data(
             images_path,
             issues,
         )
+        if slice_record is not None:
+            _check_slice_nulls(slice_record, slice_path, issues)
         detailed_slices.append(slice_record or slice_)
         images_by_slice[slice_.id] = images or ()
         if slice_record is not None and (
@@ -97,8 +101,6 @@ def _validate_data(
         for index, image in enumerate(images or ()):
             image_ids.append(image.id)
             archive_paths.append(image.archive_path)
-            sanitized = image.original_filename.replace("/", "_").replace("\\", "_")
-            expected = f"{base}/images/{image.id}__{sanitized}"
             if image.slice_id != slice_.id:
                 issues.append(
                     _issue(
@@ -117,12 +119,12 @@ def _validate_data(
                         f"{index}.stainingId",
                     )
                 )
-            if image.archive_path != expected:
+            if not _valid_image_path(image, base):
                 issues.append(
                     _issue(
                         images_path,
                         "invalid_archive_path",
-                        f"archivePath must be {expected}",
+                        "archivePath does not match the exported image name",
                         f"{index}.archivePath",
                     )
                 )
@@ -235,10 +237,19 @@ def _validate_registration(
                             "slideId",
                         )
                     )
+                if "apMm" in raw and raw["apMm"] is None:
+                    issues.append(
+                        _issue(
+                            registration_path,
+                            "invalid_field",
+                            "apMm cannot be null",
+                            "apMm",
+                        )
+                    )
                 try:
                     atlas_registrations[slice_.id] = AtlasRegistration(
                         slice_id=raw["slideId"],
-                        slice_coordinate_mm=raw["apMm"],
+                        slice_coordinate_mm=raw.get("apMm"),
                         landmarks=tuple(landmarks),
                         **_registration_extras(
                             raw, AtlasRegistration, "slideId", "apMm", "pointsV2"

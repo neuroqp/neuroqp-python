@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,21 @@ def test_open_export_reads_typed_metadata(tmp_path: Path, as_zip: bool) -> None:
         assert export.manifest.model_extra == {"futureField": "preserved"}
         assert export.metadata.expires_at.tzinfo is not None
     assert export.closed
+
+
+def test_open_export_preserves_independent_timestamps(tmp_path: Path) -> None:
+    copy = shutil.copytree(VALID, tmp_path / "export")
+    path = copy / "project/export.json"
+    metadata = json.loads(path.read_text())
+    metadata["exportedAt"] = "2026-07-28T12:00:00.001Z"
+    path.write_text(json.dumps(metadata))
+
+    with open_export(copy) as export:
+        assert export.manifest.exported_at == datetime(2026, 7, 28, 12, tzinfo=UTC)
+        assert export.exported_at == export.manifest.exported_at
+        assert export.metadata.exported_at == datetime.fromisoformat(
+            metadata["exportedAt"]
+        )
 
 
 def test_records_are_immutable() -> None:
