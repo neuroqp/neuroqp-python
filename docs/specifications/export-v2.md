@@ -64,6 +64,8 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 
 ## Common metadata
 
+Each module may appear only once in `includedModules` and only once in `requestedModules`. The two lists must contain the same modules, but their order may differ.
+
 ### `manifest.json`
 
 | Field                                 | Type            | Meaning                                                     |
