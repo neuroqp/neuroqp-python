@@ -21,7 +21,7 @@ The v2 SDK accepts only the canonical image layout described below. The temporar
 
 An export is either the ZIP file produced by NeuroQP or an extracted directory with the same member paths. ZIP member names use `/` separators and are relative to the archive root. Members must not be absolute, contain `.` or `..` path segments, use backslashes, repeat another member name, or be symbolic links. Directory inputs must not resolve through a link outside their root.
 
-All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. Binary source objects retain their original bytes.
+All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. The exporter separates rows with LF, and the reader also accepts CRLF. Unicode line breaks inside JSON strings are part of the field value. Binary source objects retain their original bytes.
 
 ## Archive tree
 
@@ -63,6 +63,8 @@ classification/                                         # classification module
 The ZIP contains generated metadata and copied source objects. It is not a database backup. Image members are the processed image artifacts referenced by the export snapshot. Classifier model weights and other secret model artifacts are not exported.
 
 ## Common metadata
+
+Each module may appear only once in `includedModules` and only once in `requestedModules`. The two lists must contain the same modules, but their order may differ.
 
 ### `manifest.json`
 
@@ -135,8 +137,10 @@ The project retains its configured `atlasId` even when `registration` is omitted
 | Field      | Type   | Meaning                                       |
 | ---------- | ------ | --------------------------------------------- |
 | `_id`      | string | Slice database ID.                            |
-| `animalId` | string | Parent animal database ID.                    |
-| `apMm`     | number | Anterior-posterior coordinate in millimetres. |
+| `animalId` | string | Parent animal ID, omitted if unassigned.      |
+| `apMm`     | number | AP coordinate in mm, omitted if unset.        |
+
+A slice can lack either or both fields during setup. When present, `animalId` must identify an exported animal and `apMm` must be numeric. Neither accepts JSON null. The SDK represents omitted values as `None` and preserves a measured zero.
 
 `project/brain-regions.json` is an array of:
 
@@ -150,7 +154,7 @@ IDs are opaque strings. Consumers must not infer meaning from their shape.
 
 ## Data module
 
-For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `animalId`, `apMm`, and nullable `name`. Its first three values match the corresponding entry in `project/slices.json`.
+For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, optional `animalId` and `apMm`, and nullable `name`. The ID and both the presence and values of the optional fields must match the corresponding entry in `project/slices.json`.
 
 `data/slices/{sliceId}/images.json` is an array of:
 
@@ -187,10 +191,16 @@ The stored file URL is absent from `images.json`, so readers infer the candidate
 | Field      | Type     | Meaning                                                                 |
 | ---------- | -------- | ----------------------------------------------------------------------- |
 | `slideId`  | string   | Slice ID matching its directory.                                        |
-| `apMm`     | number   | Registered AP coordinate in millimetres.                                |
+| `apMm`     | number   | AP coordinate in mm, omitted when no position is available.             |
 | `pointsV2` | object[] | Landmarks with `imageXPx`, `imageYPx`, `atlasPlaneXMm`, `atlasPlaneYMm` |
 
+The exporter uses the slice coordinate when available, then the saved registration coordinate. If both are absent, it omits `apMm` instead of writing null. The registration and its landmarks remain available.
+
 `detail-to-whole-slice.json` contains `slideId` plus `corners`, an ordered array of `{x, y}` pixel coordinates. Registration and alignment files are independent and either may be absent for a slice.
+
+The SDK keeps additional fields under their original names in `model_extra` on the atlas registration, its landmarks, the detail transform and its corners. Normalized fields take precedence over additional keys with the same name.
+
+For example, given a slice registration with an atlas registration, `registration.atlas_registration.model_extra` may contain `registrationId`, `registrationUpdatedAt`, `geometry`, `coordinateConvention`, `plane` and `sampledLabels`. A non-null `sampledLabels` value such as `section/manifest.json` is relative to the directory containing `atlas-registration.json`. The SDK retains the reference without following it or loading labels.
 
 ## Classification module
 
@@ -208,13 +218,12 @@ Each match entry contains `pairKey`, `stainingA`, `stainingB`, `matchPath`, and 
 
 ### Training data
 
-`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and nullable `trainingRun`. A training run may contain:
+`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and `trainingRun`. When no run is linked, `trainingRun` is null. A linked run always contains `id` and `status`. The exporter can include either, both, or neither of these metric groups.
 
-- `id`, `status`, `trainingDurationMs`;
-- `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`);
-- `recordedSampleCounts`;
-- numeric-array `histories`;
-- `coverage`, `confidence`, and `convergence` metric objects.
+- Final metrics include `trainingDurationMs` and `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`).
+- Raw metrics include `recordedSampleCounts` and numeric-array `histories`. The exporter can also include `coverage`, `confidence`, and `convergence` metric objects.
+
+The exporter omits unavailable groups. The SDK returns `None` for omitted fields and preserves measured zeros and empty histories. To preserve omissions when serializing a run, use `run.model_dump(by_alias=True, exclude_unset=True)`.
 
 Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `stainingId`, `stainingName`, nullable numeric `cellId`, optional `cellDetectionRunId`, `label` (`on` or `off`), and numeric-millisecond `createdAt`. The file may be empty.
 
@@ -240,7 +249,9 @@ Classification NPZ members use these arrays:
 | `threshold`   | `(1,)` | `float32`                | Classification threshold.                   |
 | `staining`    | `(1,)` | legacy object or Unicode | Redundant staining name.                    |
 
-All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode. `onCount + offCount == N`; when counts and threshold are present, `is_on` agrees with `intensities >= threshold`.
+All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode.
+
+Each non-null count must agree with `is_on`. When the index threshold is present, the NPZ threshold must equal its float32 representation. The producer computes `is_on` by comparing `intensities >= threshold` at the precision of the JSON cutoff before rounding it for storage. For v2 compatibility, readers also accept a mask computed with the stored threshold. One comparison must explain the entire slice. If the index threshold is null, use the NPZ threshold alone.
 
 ### Match index and NPZ
 

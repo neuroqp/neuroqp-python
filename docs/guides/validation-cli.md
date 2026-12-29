@@ -159,6 +159,8 @@ Each issue contains:
 - `message`: a human-readable explanation;
 - `code`: a stable machine-readable category.
 
+A JSON metadata file containing only `null` produces an `invalid_field` issue. In `samples.jsonl`, each nonblank line must contain an object. For a non-object row, `field` identifies the line, counting from 1 and including blank lines. Nullable fields inside records still accept `null`.
+
 Common issue codes and responses:
 
 | Code or family | What it usually means | What to do |

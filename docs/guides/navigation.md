@@ -50,7 +50,9 @@ with open_export(PROJECT_FILE) as export:
 
 ## Move from animals to slices
 
-Each slice belongs to one animal. Iterate through `animal.slices` when the animal is your experimental unit:
+During setup, a slice can lack an animal assignment, an anterior-posterior (AP) coordinate, or both. `slice_.animal` and `slice_.animal_id` are `None` when unassigned. An unset coordinate gives `None` for both `slice_.slice_coordinate_mm` and its alias `slice_.ap_mm`. Check with `is None` because zero is a valid coordinate.
+
+Each animal lists its assigned slices in `animal.slices`.
 
 ```python
 with open_export(PROJECT_FILE) as export:
@@ -59,13 +61,14 @@ with open_export(PROJECT_FILE) as export:
             print(animal.name, slice_.name, slice_.slice_coordinate_mm, slice_.id)
 ```
 
-To search across the complete project, use `find_slices()`. It returns a tuple because slice names do not have to be unique:
+Use `export.slices` or `export.find_slices()` to include unassigned slices. The search returns a tuple because several slices can share a name.
 
 ```python
 with open_export(PROJECT_FILE) as export:
     matching_slices = export.find_slices(name="Slice 1")
     for slice_ in matching_slices:
-        print(slice_.animal.name, slice_.id)
+        animal = slice_.animal
+        print(animal.name if animal is not None else "Unassigned", slice_.id)
 ```
 
 Slice-name matching is exact. Prefer `slice.id` when keeping results for later joins.
@@ -109,7 +112,7 @@ Brain-region metadata describes the project annotation set. It does not assign c
 
 ## Check optional modules
 
-Registration and classification are optional. Check them before navigating their contents:
+Check for registration and classification before navigating either module. A registration can have landmarks even when `slice_.registration.slice_coordinate_mm` is `None`.
 
 ```python
 with open_export(PROJECT_FILE) as export:
