@@ -23,7 +23,7 @@ from neuroqp import open_export
 
 with open_export("neuroqp_export.zip") as export:
     print(export)
-    print(export.animals[0].slices)
+    print(export.slices)
 ```
 
 NeuroQP Python connects your NeuroQP project to your own scientific analysis. It keeps animals, slices, stainings, images, atlas registrations, classifications, and matched cells linked, so you can focus on quantifying, comparing, and visualizing results with the Python tools you already use.
