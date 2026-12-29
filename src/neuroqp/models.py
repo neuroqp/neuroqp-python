@@ -117,7 +117,8 @@ class Manifest(Record):
     included_modules
         Modules actually included in the export.
     atlas
-        Atlas identity when the project has an atlas, otherwise ``None``.
+        Exported atlas identity, or ``None`` when omitted. The configured
+        atlas ID remains available as ``ProjectMetadata.atlas_id``.
     selected_classifier_head_ids_by_staining
         Mapping from staining IDs to selected classifier IDs.
     linked_training_run_ids_by_staining
@@ -202,6 +203,17 @@ class ProjectMetadata(Record):
     detail_image_label: str = Field(alias="detailImageLabel")
     detail_microns_per_pixel: float = Field(alias="detailMicronsPerPixel")
     comments: str | None
+
+    @property
+    def pixel_size_source(self) -> str | None:
+        """Source of both pixel sizes, or ``None`` if unspecified.
+
+        With ``awaiting_atlas_fit``, both values are nominal presets.
+        """
+
+        # Keep the original additive field available to callers via model_extra.
+        source = (self.model_extra or {}).get("pixelSizeSource")
+        return source if isinstance(source, str) else None
 
 
 class Staining(Record):
