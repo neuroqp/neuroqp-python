@@ -53,6 +53,11 @@ def _reference_id(
     return reference.id if reference is not None else None
 
 
+def _matches_npz_path(path: str, prefix: str, slice_id: str) -> bool:
+    # Avoid copying a potentially large index prefix for each slice.
+    return path.startswith(prefix) and path[len(prefix) :] == f"{slice_id}.npz"
+
+
 def _validate_classification(
     storage: Storage,
     manifest: Manifest,
@@ -221,7 +226,8 @@ def _validate_classification(
                     )
                 )
         result_slice_ids: list[str] = []
-        for result in result_index or ():
+        result_prefix = f"classification/stainings/{staining_id}/results/slices/"
+        for row, result in enumerate(result_index or ()):
             result_slice_ids.append(result.slice_id)
             if (
                 result.slice_id not in slice_ids
@@ -243,6 +249,15 @@ def _validate_classification(
                         "invalid_reference",
                         "npzPath must name an existing member",
                         "npzPath",
+                    )
+                )
+            elif not _matches_npz_path(result.npz_path, result_prefix, result.slice_id):
+                issues.append(
+                    _issue(
+                        paths["resultIndexPath"],
+                        "invalid_reference",
+                        "npzPath must match the stainingId and sliceId",
+                        f"slices.{row}.npzPath",
                     )
                 )
         _check_duplicates(
@@ -354,7 +369,8 @@ def _validate_classification(
                     )
                 )
         result_slice_ids = []
-        for match_result in match_result_index:
+        match_prefix = f"classification/matches/{pair_key}/slices/"
+        for row, match_result in enumerate(match_result_index):
             result_slice_ids.append(match_result.slice_id)
             if (
                 match_result.slice_id not in slice_ids
@@ -370,6 +386,17 @@ def _validate_classification(
                         match_path,
                         "invalid_reference",
                         "match result references an unknown or inconsistent object",
+                    )
+                )
+            elif not _matches_npz_path(
+                match_result.npz_path, match_prefix, match_result.slice_id
+            ):
+                issues.append(
+                    _issue(
+                        match_path,
+                        "invalid_reference",
+                        "npzPath must match the pairKey and sliceId",
+                        f"slices.{row}.npzPath",
                     )
                 )
         _check_duplicates(
