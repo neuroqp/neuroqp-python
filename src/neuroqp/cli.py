@@ -245,9 +245,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "validate":
         report = validate_export(args.export)
-        payload = _report_payload(report)
         if args.as_json:
-            print(json.dumps(payload, sort_keys=True))
+            print(json.dumps(_report_payload(report), sort_keys=True))
         elif report.valid:
             print(f"Valid NeuroQP v2 export: {args.export}")
         else:
@@ -264,9 +263,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 _print_inspection(export, args.export)
     except InvalidExportError as error:
-        payload = _report_payload(error.report)
         if args.as_json:
-            print(json.dumps(payload, sort_keys=True))
+            print(json.dumps(_report_payload(error.report), sort_keys=True))
         else:
             print(f"Cannot inspect invalid export: {args.export}")
             _print_issues(error.report)
