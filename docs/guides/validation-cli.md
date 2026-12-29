@@ -130,6 +130,8 @@ The current JSON structure is:
 
 When the export is invalid, `inspect --json` returns the validation structure shown below instead of the project-summary structure.
 
+If a timestamp falls outside the supported range when converted to UTC, both commands report `invalid_field` with the member path and field name.
+
 ## Validate an export
 
 ```bash

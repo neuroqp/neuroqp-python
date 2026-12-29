@@ -18,14 +18,20 @@ from pydantic import (
 
 def _parse_datetime(value: Any) -> Any:
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value / 1000, tz=UTC)
+        try:
+            return datetime.fromtimestamp(value / 1000, tz=UTC)
+        except (OverflowError, OSError) as error:
+            raise ValueError("Unix milliseconds are out of range") from error
     return value
 
 
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
+    try:
+        return value.astimezone(UTC)
+    except OverflowError as error:
+        raise ValueError("Timestamp is out of range in UTC") from error
 
 
 NormalizedDatetime = Annotated[
