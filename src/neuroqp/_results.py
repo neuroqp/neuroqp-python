@@ -32,10 +32,10 @@ class ClassificationResult(_Display):
     probabilities
         ``(N,)`` ``float32`` classifier probabilities.
     is_positive
-        ``(N,)`` boolean mask. It is the authoritative exported classification
-        and equals ``probabilities >= threshold``.
+        ``(N,)`` boolean mask of the authoritative exported classifications.
     threshold
-        Probability threshold used for this slice.
+        Float32 threshold stored in the NPZ. The cutoff used for classification
+        may have higher precision in ``metadata.threshold``.
 
     Notes
     -----

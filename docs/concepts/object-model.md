@@ -5,9 +5,11 @@
 ```text
 ProjectExport
 ├── animals → Animal → slices → Slice
-│                         ├── images → Image
-│                         ├── cell_mask → FileArtifact | None
-│                         └── registration → SliceRegistration | None
+├── slices → Slice
+│            ├── animal → Animal | None
+│            ├── images → Image
+│            ├── cell_mask → FileArtifact | None
+│            └── registration → SliceRegistration | None
 ├── stainings → Staining
 ├── atlas → Atlas | None
 ├── registration → Registration | None
@@ -28,10 +30,11 @@ from neuroqp import open_export
 PROJECT_FILE = Path("path/to/project-export.zip")
 
 with open_export(PROJECT_FILE) as export:
-    animal = export.animals[0]
-    slice_ = animal.slices[0]
-    image = slice_.images[0]
-    print(animal.name, slice_.name, image.staining.name)
+    slice_ = export.slices[0]
+    animal = slice_.animal
+    print(animal.name if animal is not None else "Unassigned", slice_.name)
+    for image in slice_.images:
+        print(image.staining.name)
 ```
 
 When the `with` block ends, the export closes automatically. Further navigation or file loading raises `ClosedExportError`:
@@ -62,14 +65,15 @@ with open_export(PROJECT_FILE) as export:
     slice_metadata = slice_.metadata
     project_metadata = export.project
 
-    image = slice_.images[0]
-    image_metadata = image.metadata
-    with image.open() as stream:
-        image_bytes = stream.read()
+    image = next(iter(slice_.images), None)
+    if image is not None:
+        image_metadata = image.metadata
+        with image.open() as stream:
+            image_bytes = stream.read()
 
-print(project_metadata.name)
-print(slice_metadata.name, image_metadata.original_filename)
-print(len(image_bytes))
+print(project_metadata.name, slice_metadata.name)
+if image is not None:
+    print(image_metadata.original_filename, len(image_bytes))
 ```
 
 Metadata records are immutable snapshots. They remain safe because they do not need to read another export member. Loaded result containers own their NumPy arrays, so those arrays also remain available after closing.

@@ -16,6 +16,7 @@ from .models import (
     ExportLimits,
     ExportMetadata,
     Manifest,
+    Module,
     ProjectMetadata,
     Slice,
     Staining,
@@ -76,7 +77,7 @@ def _read_jsonl[ModelT: BaseModel](
     except UnicodeDecodeError as error:
         issues.append(_issue(path, "invalid_utf8", str(error)))
         return None
-    for line_number, line in enumerate(text.splitlines(), 1):
+    for line_number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -167,6 +168,17 @@ def _check_duplicates(
         issues.append(_issue(path, code, f"duplicate {label}: {duplicate}"))
 
 
+def _check_slice_nulls(
+    record: Slice, path: str, issues: list[ValidationIssue], prefix: str = ""
+) -> None:
+    # The wire format omits unset values. Only normalized records use None.
+    for name, key in (("animal_id", "animalId"), ("slice_coordinate_mm", "apMm")):
+        if name in record.model_fields_set and getattr(record, name) is None:
+            issues.append(
+                _issue(path, "invalid_field", f"{key} cannot be null", prefix + key)
+            )
+
+
 def _cross_validate(
     manifest: Manifest | None,
     metadata: ExportMetadata | None,
@@ -189,7 +201,6 @@ def _cross_validate(
     if manifest is not None and metadata is not None:
         comparisons = (
             ("exportVersion", manifest.export_version, metadata.export_version),
-            ("exportedAt", manifest.exported_at, metadata.exported_at),
             ("exportId", manifest.export_id, metadata.export_id),
             ("projectId", manifest.project.id, metadata.project_id),
             (
@@ -253,7 +264,8 @@ def _cross_validate(
     )
     animal_ids = {animal.id for animal in animals or ()}
     for index, slice_ in enumerate(slices or ()):
-        if slice_.animal_id not in animal_ids:
+        _check_slice_nulls(slice_, "project/slices.json", issues, f"{index}.")
+        if slice_.animal_id is not None and slice_.animal_id not in animal_ids:
             issues.append(
                 _issue(
                     "project/slices.json",
@@ -279,7 +291,11 @@ def _cross_validate(
         if (
             project is not None
             and project.atlas_id is not None
-            and (manifest.atlas is None or project.atlas_id != manifest.atlas.id)
+            and (
+                Module.REGISTRATION in manifest.included_modules
+                if manifest.atlas is None
+                else project.atlas_id != manifest.atlas.id
+            )
         ):
             issues.append(
                 _issue(
