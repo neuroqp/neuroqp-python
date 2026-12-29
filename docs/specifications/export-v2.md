@@ -21,7 +21,7 @@ The v2 SDK accepts only the canonical image layout described below. The temporar
 
 An export is either the ZIP file produced by NeuroQP or an extracted directory with the same member paths. ZIP member names use `/` separators and are relative to the archive root. Members must not be absolute, contain `.` or `..` path segments, use backslashes, repeat another member name, or be symbolic links. Directory inputs must not resolve through a link outside their root.
 
-All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. Binary source objects retain their original bytes.
+All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. The exporter separates rows with LF, and the reader also accepts CRLF. Unicode line breaks inside JSON strings are part of the field value. Binary source objects retain their original bytes.
 
 ## Archive tree
 
