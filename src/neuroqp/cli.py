@@ -84,6 +84,7 @@ def _inspection_payload(export: ProjectExport, source: Path) -> dict[str, object
             "type": export.project.type,
             "atlasId": export.project.atlas_id,
             "comments": export.project.comments,
+            "pixelSizeSource": export.project.pixel_size_source,
             "wholeSlice": {
                 "label": export.project.whole_slice_label,
                 "micronsPerPixel": export.project.whole_slice_microns_per_pixel,
@@ -154,13 +155,18 @@ def _print_inspection(export: ProjectExport, source: Path) -> None:
     print(f"  Name: {export.name}")
     print(f"  ID: {export.id}")
     print(f"  Type: {project.type}")
+    pixel_source = project.pixel_size_source or "unknown"
+    nominal = ", nominal" if pixel_source == "awaiting_atlas_fit" else ""
+    if not pixel_source.isprintable():
+        pixel_source = repr(pixel_source)
+    print(f"  Pixel size source: {pixel_source}")
     print(
         f"  Whole-slice image: {project.whole_slice_label} "
-        f"({project.whole_slice_microns_per_pixel:g} µm/pixel)"
+        f"({project.whole_slice_microns_per_pixel:g} µm/pixel{nominal})"
     )
     print(
         f"  Detail image: {project.detail_image_label} "
-        f"({project.detail_microns_per_pixel:g} µm/pixel)"
+        f"({project.detail_microns_per_pixel:g} µm/pixel{nominal})"
     )
     if project.comments:
         print(f"  Comments: {project.comments}")
@@ -239,9 +245,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "validate":
         report = validate_export(args.export)
-        payload = _report_payload(report)
         if args.as_json:
-            print(json.dumps(payload, sort_keys=True))
+            print(json.dumps(_report_payload(report), sort_keys=True))
         elif report.valid:
             print(f"Valid NeuroQP v2 export: {args.export}")
         else:
@@ -258,9 +263,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 _print_inspection(export, args.export)
     except InvalidExportError as error:
-        payload = _report_payload(error.report)
         if args.as_json:
-            print(json.dumps(payload, sort_keys=True))
+            print(json.dumps(_report_payload(error.report), sort_keys=True))
         else:
             print(f"Cannot inspect invalid export: {args.export}")
             _print_issues(error.report)
