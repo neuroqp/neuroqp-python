@@ -149,7 +149,7 @@ An invalid export lists every issue that can be discovered safely in the same pa
 ```text
 Invalid NeuroQP export: path/to/project.zip
 - project/slices.json [0.animalId]: slice references unknown animal animal-99 (unknown_animal)
-- data/slices/slice-1/images.json [0.archivePath]: archivePath must be data/slices/slice-1/images/image-1__cells.tif (invalid_archive_path)
+- data/slices/slice-1/images.json [0.archivePath]: archivePath does not match the exported image name (invalid_archive_path)
 ```
 
 Each issue contains:
