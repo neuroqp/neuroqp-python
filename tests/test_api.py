@@ -185,6 +185,21 @@ def test_optional_modules_are_none() -> None:
         assert export.slices[0].registration is None
 
 
+def test_slice_ignores_leftover_mask_without_data_module(tmp_path: Path) -> None:
+    root = full_export(tmp_path)
+    for path, key in (
+        (root / "manifest.json", "includedModules"),
+        (root / "project/export.json", "requestedModules"),
+    ):
+        metadata = json.loads(path.read_text())
+        metadata[key].remove("data")
+        write_json(path, metadata)
+
+    with open_export(root) as export:
+        assert export.member("data/slices/slice-1/detection/cell-mask.tif").size_bytes
+        assert export.slices[0].cell_mask is None
+
+
 def test_bound_objects_reject_access_after_close(tmp_path: Path) -> None:
     export = open_export(full_export(tmp_path))
     animal = export.animals[0]
