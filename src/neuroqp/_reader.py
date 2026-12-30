@@ -4,19 +4,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from ._classification import _ClassificationData, _MatchData
 from ._classification_reader import _validate_classification
+from ._image_paths import _valid_image_path
 from ._project import ProjectExport
 from ._storage import Storage, StorageError, open_storage
 from ._validation import (
     _check_duplicates,
+    _check_slice_nulls,
     _cross_validate,
     _issue,
     _parse_list,
     _parse_model,
     _read_json,
+    _read_json_object,
 )
 from .errors import InvalidExportError, UnsupportedVersionError
 from .models import (
@@ -32,6 +35,7 @@ from .models import (
     Module,
     Point,
     ProjectMetadata,
+    Record,
     RegistrationLandmark,
     Slice,
     Staining,
@@ -39,7 +43,7 @@ from .models import (
     ValidationReport,
 )
 
-_REQUIRED = (
+_MANIFEST, _EXPORT, _PROJECT, _STAININGS, _ANIMALS, _SLICES, _BRAIN_REGIONS = (
     "manifest.json",
     "project/export.json",
     "project/project.json",
@@ -48,6 +52,7 @@ _REQUIRED = (
     "project/slices.json",
     "project/brain-regions.json",
 )
+_LANDMARK_COORDINATES = ("imageXPx", "imageYPx", "atlasPlaneXMm", "atlasPlaneYMm")
 
 
 def _validate_data(
@@ -78,6 +83,8 @@ def _validate_data(
             images_path,
             issues,
         )
+        if slice_record is not None:
+            _check_slice_nulls(slice_record, slice_path, issues)
         detailed_slices.append(slice_record or slice_)
         images_by_slice[slice_.id] = images or ()
         if slice_record is not None and (
@@ -95,8 +102,6 @@ def _validate_data(
         for index, image in enumerate(images or ()):
             image_ids.append(image.id)
             archive_paths.append(image.archive_path)
-            sanitized = image.original_filename.replace("/", "_").replace("\\", "_")
-            expected = f"{base}/images/{image.id}__{sanitized}"
             if image.slice_id != slice_.id:
                 issues.append(
                     _issue(
@@ -115,12 +120,12 @@ def _validate_data(
                         f"{index}.stainingId",
                     )
                 )
-            if image.archive_path != expected:
+            if not _valid_image_path(image, base):
                 issues.append(
                     _issue(
                         images_path,
                         "invalid_archive_path",
-                        f"archivePath must be {expected}",
+                        "archivePath does not match the exported image name",
                         f"{index}.archivePath",
                     )
                 )
@@ -137,6 +142,17 @@ def _validate_data(
     return tuple(detailed_slices), images_by_slice
 
 
+def _registration_extras(
+    raw: dict[str, object], model: type[Record], *wire_fields: str
+) -> dict[str, object]:
+    """Keep additive fields without shadowing normalized coordinates or IDs."""
+    return {
+        key: value
+        for key, value in raw.items()
+        if key not in wire_fields and key not in model.model_fields
+    }
+
+
 def _validate_registration(
     storage: Storage,
     manifest: Manifest,
@@ -145,9 +161,9 @@ def _validate_registration(
     issues: list[ValidationIssue],
 ) -> tuple[Atlas | None, dict[str, AtlasRegistration], dict[str, DetailTransform]]:
     path = "registration/atlas/atlas-manifest.json"
-    value = _read_json(storage, path, limits, issues)
+    value = _read_json_object(storage, path, limits, issues)
     atlas: Atlas | None = None
-    if isinstance(value, dict):
+    if value is not None:
         if manifest.atlas is not None:
             for field in ("id", "key", "version", "name"):
                 if value.get(field) != getattr(manifest.atlas, field):
@@ -176,8 +192,8 @@ def _validate_registration(
         base = f"registration/slices/{slice_.id}"
         registration_path = f"{base}/atlas-registration.json"
         if registration_path in storage.members:
-            raw = _read_json(storage, registration_path, limits, issues)
-            if isinstance(raw, dict):
+            raw = _read_json_object(storage, registration_path, limits, issues)
+            if raw is not None:
                 landmarks: list[RegistrationLandmark] = []
                 points = raw.get("pointsV2")
                 if isinstance(points, list):
@@ -188,6 +204,9 @@ def _validate_registration(
                                 atlas_plane_mm=Point(
                                     x=point["atlasPlaneXMm"],
                                     y=point["atlasPlaneYMm"],
+                                ),
+                                **_registration_extras(
+                                    point, RegistrationLandmark, *_LANDMARK_COORDINATES
                                 ),
                             )
                             for point in points
@@ -219,11 +238,23 @@ def _validate_registration(
                             "slideId",
                         )
                     )
+                if "apMm" in raw and raw["apMm"] is None:
+                    issues.append(
+                        _issue(
+                            registration_path,
+                            "invalid_field",
+                            "apMm cannot be null",
+                            "apMm",
+                        )
+                    )
                 try:
                     atlas_registrations[slice_.id] = AtlasRegistration(
                         slice_id=raw["slideId"],
-                        slice_coordinate_mm=raw["apMm"],
+                        slice_coordinate_mm=raw.get("apMm"),
                         landmarks=tuple(landmarks),
+                        **_registration_extras(
+                            raw, AtlasRegistration, "slideId", "apMm", "pointsV2"
+                        ),
                     )
                 except (KeyError, ValidationError) as error:
                     issues.append(
@@ -235,8 +266,8 @@ def _validate_registration(
                     )
         transform_path = f"{base}/detail-to-whole-slice.json"
         if transform_path in storage.members:
-            raw = _read_json(storage, transform_path, limits, issues)
-            if isinstance(raw, dict):
+            raw = _read_json_object(storage, transform_path, limits, issues)
+            if raw is not None:
                 if raw.get("slideId") != slice_.id:
                     issues.append(
                         _issue(
@@ -252,6 +283,7 @@ def _validate_registration(
                         corners=tuple(
                             Point.model_validate(point) for point in raw["corners"]
                         ),
+                        **_registration_extras(raw, DetailTransform, "slideId"),
                     )
                 except (KeyError, TypeError, ValidationError) as error:
                     issues.append(
@@ -269,53 +301,30 @@ def _load(
         storage = open_storage(Path(source), limits)
     except StorageError as error:
         return None, ValidationReport(issues=tuple(error.issues))
-    for path in _REQUIRED:
-        if path not in storage.members:
-            issues.append(_issue(path, "missing_member", "required member is missing"))
-    values = {
-        path: _read_json(storage, path, limits, issues)
-        for path in _REQUIRED
-        if path in storage.members
-    }
-    manifest = _parse_model(
-        Manifest, values.get("manifest.json"), "manifest.json", issues
-    )
-    metadata = _parse_model(
-        ExportMetadata,
-        values.get("project/export.json"),
-        "project/export.json",
-        issues,
-    )
-    project = _parse_model(
-        ProjectMetadata,
-        values.get("project/project.json"),
-        "project/project.json",
-        issues,
-    )
-    stainings = _parse_list(
-        Staining,
-        values.get("project/stainings.json"),
-        "project/stainings.json",
-        issues,
-    )
-    animals = _parse_list(
-        Animal,
-        values.get("project/animals.json"),
-        "project/animals.json",
-        issues,
-    )
-    slices = _parse_list(
-        Slice,
-        values.get("project/slices.json"),
-        "project/slices.json",
-        issues,
-    )
-    brain_regions = _parse_list(
-        BrainRegion,
-        values.get("project/brain-regions.json"),
-        "project/brain-regions.json",
-        issues,
-    )
+
+    # Keep missing members first, then read errors, then model errors.
+    read_issues: list[ValidationIssue] = []
+    model_issues: list[ValidationIssue] = []
+
+    def read(path: str) -> object:
+        target = read_issues if path in storage.members else issues
+        return _read_json(storage, path, limits, target)
+
+    def record[T: BaseModel](model: type[T], path: str) -> T | None:
+        return _parse_model(model, read(path), path, model_issues)
+
+    def records[T: BaseModel](model: type[T], path: str) -> tuple[T, ...] | None:
+        return _parse_list(model, read(path), path, model_issues)
+
+    manifest = record(Manifest, _MANIFEST)
+    metadata = record(ExportMetadata, _EXPORT)
+    project = record(ProjectMetadata, _PROJECT)
+    stainings = records(Staining, _STAININGS)
+    animals = records(Animal, _ANIMALS)
+    slices = records(Slice, _SLICES)
+    brain_regions = records(BrainRegion, _BRAIN_REGIONS)
+    issues.extend(read_issues)
+    issues.extend(model_issues)
     _cross_validate(
         manifest,
         metadata,
