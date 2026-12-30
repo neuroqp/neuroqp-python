@@ -15,6 +15,18 @@ from .models import ClassificationResultInfo, MatchResultInfo
 Array = npt.NDArray[Any]
 
 
+def _slice_ids(slices: list[tuple[str, int]]) -> npt.NDArray[np.str_]:
+    """Fill one label array, counting even empty slices toward the ID width."""
+
+    width = max((len(slice_id) for slice_id, _ in slices), default=1)
+    labels = np.empty(sum(count for _, count in slices), dtype=f"U{width}")
+    start = 0
+    for slice_id, count in slices:
+        labels[start : start + count] = slice_id
+        start += count
+    return labels
+
+
 @dataclass(frozen=True, repr=False)
 class ClassificationResult(_Display):
     """Store aligned classification arrays for one slice.
@@ -32,10 +44,10 @@ class ClassificationResult(_Display):
     probabilities
         ``(N,)`` ``float32`` classifier probabilities.
     is_positive
-        ``(N,)`` boolean mask. It is the authoritative exported classification
-        and equals ``probabilities >= threshold``.
+        ``(N,)`` boolean mask of the authoritative exported classifications.
     threshold
-        Probability threshold used for this slice.
+        Float32 threshold stored in the NPZ. The cutoff used for classification
+        may have higher precision in ``metadata.threshold``.
 
     Notes
     -----
@@ -125,12 +137,7 @@ class ClassificationResults(_Display):
             )
         return cls(
             np.concatenate([result.cell_ids for result in results]),
-            np.concatenate(
-                [
-                    np.full(result.cell_ids.shape, result.metadata.slice_id)
-                    for result in results
-                ]
-            ),
+            _slice_ids([(r.metadata.slice_id, len(r.cell_ids)) for r in results]),
             np.concatenate([result.centroids for result in results]),
             np.concatenate([result.probabilities for result in results]),
             np.concatenate([result.is_positive for result in results]),
@@ -277,18 +284,8 @@ class MatchResults(_Display):
             )
             for name in names
         }
-        slice_ids = (
-            np.concatenate(
-                [
-                    np.full(result.cell_ids_a.shape, result.metadata.slice_id)
-                    for result in results
-                ]
-            )
-            if results
-            else np.empty(0, dtype=str)
-        )
         return cls(
-            slice_ids,
+            _slice_ids([(r.metadata.slice_id, len(r.cell_ids_a)) for r in results]),
             arrays["cell_ids_a"],
             arrays["cell_ids_b"],
             arrays["centroids_a"],
