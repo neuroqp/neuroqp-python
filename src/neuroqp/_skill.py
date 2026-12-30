@@ -11,14 +11,16 @@ import shutil
 import stat
 import tempfile
 import time
-import urllib.error
 import urllib.request
 import zipfile
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path, PurePosixPath
 from typing import Literal, cast
 from urllib.parse import urlparse
+
+from ._skill_update import replace_directories
 
 Agent = Literal["codex", "claude", "all"]
 Scope = Literal["project", "user"]
@@ -177,6 +179,7 @@ def update_skill(
     """Update installed targets to the newest compatible skill."""
 
     targets = _skill_targets(agent, scope, project_root, user_home)
+    originals: dict[Path, os.stat_result] = {}
     local_metadata: dict[Path, SkillMetadata] = {}
     for target in targets:
         if not target.is_dir():
@@ -184,6 +187,10 @@ def update_skill(
                 f"NeuroQP skill is not installed at {target}. "
                 "Run `neuroqp skill install` first."
             )
+        try:
+            originals[target] = target.lstat()
+        except OSError as error:
+            raise SkillError(f"could not inspect {target}: {error}") from error
         local_metadata[target] = _load_skill_metadata(target)
 
     package_version = importlib.metadata.version("neuroqp")
@@ -203,7 +210,13 @@ def update_skill(
     if not outdated:
         return ()
 
-    archive = _download(remote.url)
+    try:
+        archive = _download(remote.url)
+    except (OSError, HTTPException) as error:
+        raise SkillError(
+            "could not download the skill bundle. Check your connection and retry."
+        ) from error
+
     digest = hashlib.sha256(archive).hexdigest()
     if digest != remote.sha256:
         raise SkillError("downloaded skill archive failed SHA-256 verification")
@@ -213,8 +226,16 @@ def update_skill(
         downloaded_metadata = _load_skill_metadata(source)
         if downloaded_metadata != SkillMetadata(remote.version, package_minor):
             raise SkillError("downloaded skill metadata does not match the manifest")
-        for target in outdated:
-            _replace_directory(source, target)
+        try:
+            # Agent skill directories may alias one another. Swap each entry
+            # once, without following a symlink at the skill itself.
+            destinations = {
+                path.parent.resolve(strict=True) / path.name: originals[path]
+                for path in outdated
+            }
+            replace_directories(source, destinations)
+        except OSError as error:
+            raise SkillError(f"could not update the skill: {error}") from error
     return tuple(outdated)
 
 
@@ -319,7 +340,7 @@ def _fetch_manifest(*, force: bool) -> RemoteManifest:
     try:
         payload = _download(_MANIFEST_URL)
         manifest = _parse_manifest(payload)
-    except (OSError, SkillError, urllib.error.URLError) as error:
+    except (OSError, HTTPException, SkillError) as error:
         raise SkillError("could not check NeuroQP skill updates") from error
 
     try:
@@ -409,24 +430,6 @@ def _extract_skill(archive: bytes, destination: Path) -> Path:
     if not root.is_dir():
         raise SkillError("downloaded skill archive has no skill directory")
     return root
-
-
-def _replace_directory(source: Path, target: Path) -> None:
-    temporary = Path(tempfile.mkdtemp(prefix=".neuroqp-skill-", dir=target.parent))
-    staged = temporary / "new"
-    backup = temporary / "old"
-    try:
-        shutil.copytree(source, staged)
-        target.rename(backup)
-        try:
-            staged.rename(target)
-        except OSError:
-            backup.rename(target)
-            raise
-    except OSError as error:
-        raise SkillError(f"could not update {target}: {error}") from error
-    finally:
-        shutil.rmtree(temporary, ignore_errors=True)
 
 
 def _minor_version(version: str) -> str:
