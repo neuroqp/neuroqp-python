@@ -274,6 +274,7 @@ A conforming reader validates at least:
 1. the safe container/path rules and configured resource limits;
 1. all common members and supported `exportVersion`;
 1. parseable UTF-8 JSON with the required field types;
+1. finite values greater than zero for `wholeSliceMicronsPerPixel` and `detailMicronsPerPixel` in `project/project.json`;
 1. agreement of export IDs, project IDs, versions, module sets, and selection maps between common metadata files;
 1. unique IDs where they are keys and valid animal, staining, slice, atlas, classifier, and member-path references;
 1. canonical `imageId`/`archivePath` pairs and exact image-member existence;

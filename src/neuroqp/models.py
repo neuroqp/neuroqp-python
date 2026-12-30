@@ -178,6 +178,19 @@ class ExportMetadata(Record):
     )
 
 
+def _reject_boolean_pixel_size(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("pixel size must be a number")
+    return value
+
+
+_PixelSize = Annotated[
+    float,
+    Field(gt=0, allow_inf_nan=False),
+    BeforeValidator(_reject_boolean_pixel_size),
+]
+
+
 class ProjectMetadata(Record):
     """Describe the project's image scales and annotations.
 
@@ -205,9 +218,9 @@ class ProjectMetadata(Record):
     type: str
     atlas_id: str | None = Field(alias="atlasId")
     whole_slice_label: str = Field(alias="wholeSliceLabel")
-    whole_slice_microns_per_pixel: float = Field(alias="wholeSliceMicronsPerPixel")
+    whole_slice_microns_per_pixel: _PixelSize = Field(alias="wholeSliceMicronsPerPixel")
     detail_image_label: str = Field(alias="detailImageLabel")
-    detail_microns_per_pixel: float = Field(alias="detailMicronsPerPixel")
+    detail_microns_per_pixel: _PixelSize = Field(alias="detailMicronsPerPixel")
     comments: str | None
 
     @property
