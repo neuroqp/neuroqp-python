@@ -242,4 +242,6 @@ print(group_summary)
 
 Choose the aggregation that matches the experimental design. If the animal is the experimental unit, do not treat individual cells or slices as independent replicates. Keep `classification.omitted_slices` beside the result table so missing analyses remain distinguishable from measured zero counts.
 
-The SDK validates required array names, dtypes, shapes, lengths, fraction ranges, masks, thresholds, declared counts, and one-to-one match constraints when results load. NumPy archives are always opened with `allow_pickle=False`.
+When results load, the SDK rejects classifier probabilities, classification thresholds, overlap fractions, and IoU values outside `[0, 1]`, including NaN and infinity. Missing match coordinates may still be NaN.
+
+The SDK also validates required array names, dtypes, shapes, lengths, masks, thresholds, declared counts, and one-to-one match constraints. NumPy archives are always opened with `allow_pickle=False`.

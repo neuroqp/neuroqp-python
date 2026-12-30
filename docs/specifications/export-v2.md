@@ -239,7 +239,7 @@ Each classified staining has an entry in `linkedTrainingRunIdsByStaining` in the
 - numeric-millisecond `timestamp`;
 - `npzPath`, which must name the existing member `classification/stainings/{stainingId}/results/slices/{sliceId}.npz` exactly.
 
-Classification NPZ members use these arrays:
+Classifier probabilities and classification thresholds (including a non-null index threshold) must be finite and in `[0, 1]`. Classification NPZ members use these arrays:
 
 | Array         | Shape  | Dtype                    | Meaning                                     |
 | ------------- | ------ | ------------------------ | ------------------------------------------- |
