@@ -25,6 +25,11 @@ dependencies = [
   "numpy>=2.0,<3",
   "pydantic>=2.10,<3",
   "tifffile[codecs,zarr]>=2026.7,<2027",
+  # Keep existing pip environments on patched versions of the TIFF dependencies.
+  "numcodecs>=0.16.6,!=0.17.0",  # GHSA-jqc8-qjfv-5m6r
+  "ujson>=6.0.0",  # GHSA-8g3h-c45c-7pg3
+  # Zarr 3.5.0 requests byte ranges that tifffile cannot serve for region reads.
+  "zarr!=3.5.0",
 ]
 
 [project.urls]

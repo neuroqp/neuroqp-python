@@ -71,7 +71,19 @@ jobs:
       - run: uv build
       - run: uv venv --python 3.14 .package-venv
       - run: uv pip install --python .package-venv/bin/python dist/*.whl
-      - run: .package-venv/bin/python -c "import importlib.metadata; import neuroqp; assert neuroqp.__version__ == importlib.metadata.version('neuroqp')"
+      - name: Verify the wheel with freshly resolved TIFF dependencies
+        run: |
+          .package-venv/bin/python - <<'PY'
+          import importlib.metadata
+          import neuroqp
+          from tifffile import imread
+
+          assert neuroqp.__version__ == importlib.metadata.version("neuroqp")
+          with neuroqp.open_export("docs/assets/downloads/neuroqp-example-v2.zip") as export:
+              with export.slices[0].images[0].as_path() as path:
+                  window = (slice(1, 2), slice(0, 1))
+                  assert imread(path, selection=window).tolist() == imread(path)[window].tolist()
+          PY
       - run: .package-venv/bin/neuroqp --help
       - run: |
           mkdir "$RUNNER_TEMP/skill-install"
