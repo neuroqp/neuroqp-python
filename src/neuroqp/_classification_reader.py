@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from ._classification import _ClassificationData, _MatchData
 from ._storage import Storage
 from ._training import _check_current_samples, _read_training_summary
@@ -23,6 +25,7 @@ from .models import (
     ExportLimits,
     Manifest,
     MatchResultInfo,
+    Record,
     Slice,
     SliceExclusion,
     Staining,
@@ -31,17 +34,23 @@ from .models import (
 )
 
 
-def _exclusions(
+class _MatchIdentity(BaseModel):
+    pair_key: str = Field(alias="pairKey")
+    staining_a: EntityReference = Field(alias="stainingA")
+    staining_b: EntityReference = Field(alias="stainingB")
+
+
+def _required_list[T: Record](
+    model: type[T],
     value: Any,
     path: str,
     field: str,
     issues: list[ValidationIssue],
-) -> tuple[SliceExclusion, ...]:
-    result = _parse_list(SliceExclusion, value, path, issues)
-    if result is None:
+) -> tuple[T, ...]:
+    if not isinstance(value, list):
         issues.append(_issue(path, "invalid_field", f"{field} must be an array", field))
         return ()
-    return result
+    return _parse_list(model, value, path, issues, prefix=f"{field}.") or ()
 
 
 def _reference_id(
@@ -50,6 +59,11 @@ def _reference_id(
     field: str,
     issues: list[ValidationIssue],
 ) -> str | None:
+    if not isinstance(value, dict):
+        issues.append(
+            _issue(path, "invalid_field", f"{field} must be an object", field)
+        )
+        return None
     reference = _parse_model(EntityReference, value, path, issues, prefix=f"{field}.")
     return reference.id if reference is not None else None
 
@@ -88,6 +102,8 @@ def _validate_classification(
     linked_runs = manifest.linked_training_run_ids_by_staining
     staining_ids = {item.id for item in stainings}
     slice_ids = {item.id for item in slices}
+    selected = manifest.selected_classifier_head_ids_by_staining
+    missing_selections = set(selected)
     classifications: list[_ClassificationData] = []
     for index, entry in enumerate(staining_entries):
         prefix = f"stainings.{index}"
@@ -136,6 +152,20 @@ def _validate_classification(
         manifest_classifier_id = _reference_id(
             entry.get("classifier"), path, f"{prefix}.classifier", issues
         )
+        if staining_id is not None:
+            missing_selections.discard(staining_id)
+            if (
+                manifest_classifier_id is not None
+                and selected.get(staining_id) != manifest_classifier_id
+            ):
+                issues.append(
+                    _issue(
+                        path,
+                        "inconsistent_reference",
+                        "classifier does not agree with manifest.json",
+                        f"{prefix}.classifier",
+                    )
+                )
         paths: dict[str, str] = {}
         for field in (
             "classifierPath",
@@ -155,12 +185,16 @@ def _validate_classification(
                 )
             else:
                 paths[field] = member
-        omitted = _exclusions(
-            entry.get("exclusions"), path, f"{prefix}.exclusions", issues
+        omitted = _required_list(
+            SliceExclusion,
+            entry.get("exclusions"),
+            path,
+            f"{prefix}.exclusions",
+            issues,
         )
-        if staining_id is None or manifest_classifier_id is None or len(paths) != 4:
+        if len(paths) != 4:
             continue
-        if staining_id not in staining_ids:
+        if staining_id is not None and staining_id not in staining_ids:
             issues.append(
                 _issue(path, "unknown_staining", f"unknown staining {staining_id}")
             )
@@ -190,22 +224,22 @@ def _validate_classification(
                 "classifier",
                 issues,
             )
-            result_index = _parse_list(
+            result_index = _required_list(
                 ClassificationResultInfo,
                 index_value.get("slices"),
                 paths["resultIndexPath"],
+                "slices",
                 issues,
             )
+        if staining_id is None or manifest_classifier_id is None:
+            continue
         if classifier is not None:
-            selected = manifest.selected_classifier_head_ids_by_staining.get(
-                staining_id
-            )
             if (
                 classifier.staining.id != staining_id
-                or index_staining_id != staining_id
-                or index_classifier_id != classifier.id
+                or result_index is None
+                or index_staining_id not in (None, staining_id)
+                or index_classifier_id not in (None, classifier.id)
                 or manifest_classifier_id != classifier.id
-                or (selected is not None and selected != classifier.id)
             ):
                 issues.append(
                     _issue(
@@ -294,6 +328,15 @@ def _validate_classification(
                     omitted,
                 )
             )
+    for staining_id in sorted(missing_selections):
+        issues.append(
+            _issue(
+                path,
+                "inconsistent_reference",
+                f"missing selected classifier for staining {staining_id}",
+                "stainings",
+            )
+        )
     matches: list[_MatchData] = []
     for index, entry in enumerate(match_entries):
         prefix = f"matches.{index}"
@@ -302,6 +345,16 @@ def _validate_classification(
                 _issue(path, "invalid_field", "entry must be an object", prefix)
             )
             continue
+        manifest_match = _parse_model(
+            _MatchIdentity, entry, path, issues, prefix=f"{prefix}."
+        )
+        _required_list(
+            SliceExclusion,
+            entry.get("exclusions"),
+            path,
+            f"{prefix}.exclusions",
+            issues,
+        )
         match_path = entry.get("matchPath")
         if not isinstance(match_path, str) or match_path not in storage.members:
             issues.append(
@@ -316,36 +369,23 @@ def _validate_classification(
         match_value = _read_json_object(storage, match_path, limits, issues)
         if match_value is None:
             continue
-        pair_key = match_value.get("pairKey")
-        manifest_staining_a = _reference_id(
-            entry.get("stainingA"), path, f"{prefix}.stainingA", issues
+        match = _parse_model(_MatchIdentity, match_value, match_path, issues)
+        omitted = _required_list(
+            SliceExclusion,
+            match_value.get("exclusions"),
+            match_path,
+            "exclusions",
+            issues,
         )
-        manifest_staining_b = _reference_id(
-            entry.get("stainingB"), path, f"{prefix}.stainingB", issues
+        match_result_index = _required_list(
+            MatchResultInfo, match_value.get("slices"), match_path, "slices", issues
         )
-        staining_a = _reference_id(
-            match_value.get("stainingA"), match_path, "stainingA", issues
-        )
-        staining_b = _reference_id(
-            match_value.get("stainingB"), match_path, "stainingB", issues
-        )
-        omitted = _exclusions(
-            match_value.get("exclusions"), match_path, "exclusions", issues
-        )
-        match_result_index = _parse_list(
-            MatchResultInfo, match_value.get("slices"), match_path, issues
-        )
-        if (
-            not isinstance(pair_key, str)
-            or staining_a is None
-            or staining_b is None
-            or match_result_index is None
-        ):
-            issues.append(
-                _issue(match_path, "invalid_field", "match identity is invalid")
-            )
+        if match is None:
             continue
-        if entry.get("pairKey") != pair_key:
+        pair_key = match.pair_key
+        staining_a = match.staining_a.id
+        staining_b = match.staining_b.id
+        if manifest_match is not None and manifest_match.pair_key != pair_key:
             issues.append(
                 _issue(
                     match_path,
@@ -353,7 +393,13 @@ def _validate_classification(
                     "pairKey does not agree with classification manifest",
                 )
             )
-        if (manifest_staining_a, manifest_staining_b) != (staining_a, staining_b):
+        if manifest_match is not None and (
+            manifest_match.staining_a.id,
+            manifest_match.staining_b.id,
+        ) != (
+            staining_a,
+            staining_b,
+        ):
             issues.append(
                 _issue(
                     match_path,

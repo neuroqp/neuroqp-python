@@ -148,13 +148,15 @@ def _parse_list[ModelT: BaseModel](
     value: Any | None,
     path: str,
     issues: list[ValidationIssue],
+    *,
+    prefix: str = "",
 ) -> tuple[ModelT, ...] | None:
     if value is None:
         return None
     try:
         return tuple(_list_adapter(model).validate_python(value))
     except ValidationError as error:
-        _validation_issues(error, path, issues)
+        _validation_issues(error, path, issues, prefix)
         return None
 
 

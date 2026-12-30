@@ -27,6 +27,8 @@ with open_export("project.zip") as export:
 
 Pass an exact staining name, staining ID, or `Staining` object to `for_staining()`. Pass one of the displayed `pair_key` values to `match()`.
 
+Each selected classifier must have a matching manifest entry. A classification or match index with an empty `slices` array has no results. A missing or null `slices` field makes the export invalid.
+
 ## Load classification results
 
 Load one slice when you need its result:
