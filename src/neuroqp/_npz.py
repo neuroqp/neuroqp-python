@@ -2,36 +2,62 @@
 
 from __future__ import annotations
 
+import zlib
 from io import BytesIO
-from typing import Any, cast
+from tokenize import TokenError
+from typing import Any
+from zipfile import BadZipFile
 
 import numpy as np
+from numpy.lib.npyio import NpzFile
 
 from ._objects import _invalid
 from ._results import Array, ClassificationResult, MatchResult
 from ._storage import Storage, StorageError
 from .models import ClassificationResultInfo, MatchResultInfo
 
+# ZIP and NumPy header errors can surface on open or on lazy member access.
+_READ_ERRORS = (
+    BadZipFile,
+    EOFError,
+    NotImplementedError,
+    OSError,
+    TokenError,
+    ValueError,
+    zlib.error,
+)
 
-def _read_npz(storage: Storage, path: str) -> Any:
+
+def _read_member(archive: NpzFile[Any], path: str, name: str) -> Array:
     try:
-        return np.load(BytesIO(storage.read(path)), allow_pickle=False)
-    except (FileNotFoundError, StorageError, OSError, ValueError) as error:
+        value = archive[name]
+    except (KeyError, *_READ_ERRORS) as error:
+        _invalid(path, "invalid_array", str(error), name)
+    # NumPy returns raw bytes for entries without an NPY header.
+    if not isinstance(value, np.ndarray):
+        _invalid(path, "invalid_array", "expected a NumPy array", name)
+    return value
+
+
+def _read_npz(storage: Storage, path: str) -> NpzFile[Any]:
+    try:
+        archive = np.load(BytesIO(storage.read(path)), allow_pickle=False)
+    except (StorageError, *_READ_ERRORS) as error:
         _invalid(path, "invalid_npz", str(error))
+    if not isinstance(archive, NpzFile):
+        _invalid(path, "invalid_npz", "expected an NPZ archive")
+    return archive
 
 
 def _array(
-    archive: Any,
+    archive: NpzFile[Any],
     path: str,
     name: str,
     dtype: np.dtype[Any],
     *,
     length: int | None = None,
 ) -> Array:
-    try:
-        value = archive[name]
-    except (KeyError, ValueError) as error:
-        _invalid(path, "invalid_array", str(error), name)
+    value = _read_member(archive, path, name)
     if value.dtype != dtype or value.ndim != 1:
         _invalid(
             path,
@@ -41,7 +67,16 @@ def _array(
         )
     if length is not None and len(value) != length:
         _invalid(path, "array_length", f"expected {length} values", name)
-    return cast(Array, value.copy())
+    return value.copy()
+
+
+def _matches_stored_threshold(indexed: float, stored: float) -> bool:
+    # An overflowing JSON number must not match an infinite NPZ value.
+    with np.errstate(over="raise"):
+        try:
+            return float(np.float32(indexed)) == stored
+        except FloatingPointError:
+            return False
 
 
 def _load_classification(
@@ -51,6 +86,15 @@ def _load_classification(
     try:
         cell_ids = _array(archive, info.npz_path, "cell_ids", np.dtype("int32"))
         length = len(cell_ids)
+        sorted_ids = np.sort(cell_ids)
+        if np.any(sorted_ids[1:] == sorted_ids[:-1]):
+            _invalid(
+                info.npz_path,
+                "duplicate_cell_id",
+                "cell IDs must be unique within a classification result",
+                "cell_ids",
+            )
+        del sorted_ids
         x = _array(
             archive,
             info.npz_path,
@@ -92,20 +136,28 @@ def _load_classification(
             "is_on",
         )
     threshold = float(threshold_array[0])
-    is_positive = raw_positive.astype(bool)
-    if not np.array_equal(is_positive, probabilities >= threshold):
-        _invalid(
-            info.npz_path,
-            "threshold_mismatch",
-            "is_on does not agree with intensities >= threshold",
-            "is_on",
-        )
-    if info.threshold is not None and not np.isclose(info.threshold, threshold):
+    if info.threshold is not None and not _matches_stored_threshold(
+        info.threshold, threshold
+    ):
         _invalid(
             info.npz_path,
             "threshold_mismatch",
             "array threshold does not agree with result index",
             "threshold",
+        )
+    is_positive = raw_positive.astype(bool)
+    # NumPy 2 would round a Python float cutoff to the array's float32 dtype.
+    cutoff = info.threshold if info.threshold is not None else threshold
+    matches = np.array_equal(is_positive, probabilities >= np.float64(cutoff))
+    # The original v2 stored-cutoff rule can differ only after rounding down.
+    if not matches and cutoff > threshold:
+        matches = np.array_equal(is_positive, probabilities >= threshold)
+    if not matches:
+        _invalid(
+            info.npz_path,
+            "threshold_mismatch",
+            "is_on does not agree with intensities >= threshold",
+            "is_on",
         )
     if info.on_count is not None and info.on_count != int(is_positive.sum()):
         _invalid(
@@ -177,12 +229,9 @@ def _load_match(storage: Storage, info: MatchResultInfo) -> MatchResult:
                 "b": np.empty((0, 2), dtype=np.float32),
             }
         )
-        try:
-            schema_version = archive["schema_version"]
-            algorithm_version = archive["algorithm_version"]
-            overlap_threshold = archive["overlap_threshold"]
-        except (KeyError, ValueError) as error:
-            _invalid(info.npz_path, "invalid_array", str(error))
+        schema_version = _read_member(archive, info.npz_path, "schema_version")
+        algorithm_version = _read_member(archive, info.npz_path, "algorithm_version")
+        overlap_threshold = _read_member(archive, info.npz_path, "overlap_threshold")
     finally:
         archive.close()
     if (
