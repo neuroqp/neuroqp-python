@@ -86,6 +86,15 @@ def _load_classification(
     try:
         cell_ids = _array(archive, info.npz_path, "cell_ids", np.dtype("int32"))
         length = len(cell_ids)
+        sorted_ids = np.sort(cell_ids)
+        if np.any(sorted_ids[1:] == sorted_ids[:-1]):
+            _invalid(
+                info.npz_path,
+                "duplicate_cell_id",
+                "cell IDs must be unique within a classification result",
+                "cell_ids",
+            )
+        del sorted_ids
         x = _array(
             archive,
             info.npz_path,
