@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from ._results import (
     MatchResult,
     MatchResults,
 )
+from .errors import ObjectNotFoundError
 from .models import (
     ClassificationResultInfo,
     ClassifierMetadata,
@@ -47,6 +49,39 @@ class _MatchData:
     omitted_slices: tuple[SliceExclusion, ...]
 
 
+def _find_omitted_slices(
+    omissions: tuple[SliceExclusion, ...],
+    slice_: Slice | SliceMetadata | str | None,
+    reason_code: str | None,
+) -> tuple[SliceExclusion, ...]:
+    slice_id = _object_id(slice_) if slice_ is not None else None
+    return tuple(
+        item
+        for item in omissions
+        if (slice_id is None or item.slice_id == slice_id)
+        and (reason_code is None or item.reason_code == reason_code)
+    )
+
+
+def _result_info[InfoT](
+    by_slice: dict[str, InfoT], slice_: Slice | SliceMetadata | str, label: str
+) -> InfoT:
+    slice_id = _object_id(slice_)
+    info = by_slice.get(slice_id)
+    if info is None:
+        raise ObjectNotFoundError(f"{label} not found: {slice_id}")
+    return info
+
+
+def _load_results[ResultT](
+    export: ProjectExport,
+    index: tuple[ClassificationResultInfo | MatchResultInfo, ...],
+    load_result: Callable[[str], ResultT],
+) -> tuple[ResultT, ...]:
+    export._ensure_open()
+    return tuple(load_result(item.slice_id) for item in index)
+
+
 class Classification(_Display):
     """Provide classifier metadata and results for one staining.
 
@@ -74,6 +109,7 @@ class Classification(_Display):
         self.training_summary = data.training_summary
         self.training_samples = data.training_samples
         self.result_index = data.result_index
+        self._by_slice = {item.slice_id: item for item in self.result_index}
         self.omitted_slices = data.omitted_slices
 
     def _display_items(self) -> tuple[tuple[str, object], ...]:
@@ -139,13 +175,7 @@ class Classification(_Display):
             Omissions matching every supplied filter.
         """
 
-        slice_id = _object_id(slice) if slice is not None else None
-        return tuple(
-            item
-            for item in self.omitted_slices
-            if (slice_id is None or item.slice_id == slice_id)
-            and (reason_code is None or item.reason_code == reason_code)
-        )
+        return _find_omitted_slices(self.omitted_slices, slice, reason_code)
 
     def result_info(
         self, slice_: Slice | SliceMetadata | str
@@ -168,12 +198,7 @@ class Classification(_Display):
             If the slice has no classification result.
         """
 
-        slice_id = _object_id(slice_)
-        return _one(
-            tuple(item for item in self.result_index if item.slice_id == slice_id),
-            "classification result",
-            slice_id,
-        )
+        return _result_info(self._by_slice, slice_, "classification result")
 
     def load_result(self, slice_: Slice | SliceMetadata | str) -> ClassificationResult:
         """Load and validate one slice's classification arrays.
@@ -218,7 +243,7 @@ class Classification(_Display):
         """
 
         return ClassificationResults.from_results(
-            tuple(self.load_result(item.slice_id) for item in self.result_index)
+            _load_results(self._export, self.result_index, self.load_result)
         )
 
 
@@ -244,6 +269,7 @@ class Match(_Display):
         self.staining_a = export.staining(data.staining_a_id)
         self.staining_b = export.staining(data.staining_b_id)
         self.result_index = data.result_index
+        self._by_slice = {item.slice_id: item for item in self.result_index}
         self.omitted_slices = data.omitted_slices
 
     def _display_items(self) -> tuple[tuple[str, object], ...]:
@@ -276,13 +302,7 @@ class Match(_Display):
             Omissions matching every supplied filter.
         """
 
-        slice_id = _object_id(slice) if slice is not None else None
-        return tuple(
-            item
-            for item in self.omitted_slices
-            if (slice_id is None or item.slice_id == slice_id)
-            and (reason_code is None or item.reason_code == reason_code)
-        )
+        return _find_omitted_slices(self.omitted_slices, slice, reason_code)
 
     def result_info(self, slice_: Slice | SliceMetadata | str) -> MatchResultInfo:
         """Get match metadata for one slice without loading arrays.
@@ -303,12 +323,7 @@ class Match(_Display):
             If the slice has no match result.
         """
 
-        slice_id = _object_id(slice_)
-        return _one(
-            tuple(item for item in self.result_index if item.slice_id == slice_id),
-            "match result",
-            slice_id,
-        )
+        return _result_info(self._by_slice, slice_, "match result")
 
     def load_result(self, slice_: Slice | SliceMetadata | str) -> MatchResult:
         """Load and validate one slice's match arrays.
@@ -353,7 +368,7 @@ class Match(_Display):
         """
 
         return MatchResults.from_results(
-            tuple(self.load_result(item.slice_id) for item in self.result_index)
+            _load_results(self._export, self.result_index, self.load_result)
         )
 
 

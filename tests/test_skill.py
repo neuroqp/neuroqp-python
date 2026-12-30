@@ -6,7 +6,9 @@ import io
 import json
 import shutil
 import zipfile
+from http.client import IncompleteRead
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 
@@ -122,6 +124,31 @@ def test_update_skill_downloads_verified_compatible_bundle(
     assert _skill.update_skill("codex", project_root=tmp_path) == (target,)
     assert _skill._load_skill_metadata(target).version == "0.1.1"
     assert _skill.update_skill("codex", project_root=tmp_path) == ()
+
+
+@pytest.mark.parametrize("error", [URLError("offline"), IncompleteRead(b"partial")])
+def test_cli_reports_interrupted_skill_download(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(importlib.metadata, "version", lambda _name: "0.1.0")
+    target = _skill.install_skill("codex")[0]
+
+    def download(url: str) -> bytes:
+        if url == _skill._MANIFEST_URL:
+            return _manifest_payload(skill_version="0.1.1")
+        raise error
+
+    monkeypatch.setattr(_skill, "_download", download)
+    assert main(["skill", "update", "--agent", "codex"]) == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "could not download" in output.err
+    assert _skill._load_skill_metadata(target).version == "0.1.0"
 
 
 def test_update_skill_rejects_bad_hash(

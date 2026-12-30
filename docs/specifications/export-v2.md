@@ -21,7 +21,7 @@ The v2 SDK accepts only the canonical image layout described below. The temporar
 
 An export is either the ZIP file produced by NeuroQP or an extracted directory with the same member paths. ZIP member names use `/` separators and are relative to the archive root. Members must not be absolute, contain `.` or `..` path segments, use backslashes, repeat another member name, or be symbolic links. Directory inputs must not resolve through a link outside their root.
 
-All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. Binary source objects retain their original bytes.
+All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. The exporter separates rows with LF, and the reader also accepts CRLF. Unicode line breaks inside JSON strings are part of the field value. Binary source objects retain their original bytes.
 
 ## Archive tree
 
@@ -38,7 +38,7 @@ data/                                                   # data module
   slices/{sliceId}/
     slice.json
     images.json
-    images/{imageId}__{sanitizedOriginalFilename}
+    images/{imageId}__{exportedFilename}
     detection/cell-mask.tif                             # optional per slice
 registration/                                           # registration module
   atlas/atlas-manifest.json                             # when an atlas exists
@@ -60,9 +60,11 @@ classification/                                         # classification module
 
 `manifest.json` and every `project/*.json` member are always present. Module directories exist only when their module is listed in `includedModules`. Individual registration, mask, classification result, and match members are conditional on the corresponding source artifact being available.
 
-The ZIP contains generated metadata and copied source objects. It is not a database backup. Image members are the processed image artifacts referenced by the export snapshot; the original filename and extension are retained in the member name after sanitizing `/` and `\` to `_`. Classifier model weights and other secret model artifacts are not exported.
+The ZIP contains generated metadata and copied source objects. It is not a database backup. Image members are the processed image artifacts referenced by the export snapshot. Classifier model weights and other secret model artifacts are not exported.
 
 ## Common metadata
+
+Each module may appear only once in `includedModules` and only once in `requestedModules`. The two lists must contain the same modules, but their order may differ.
 
 ### `manifest.json`
 
@@ -74,7 +76,7 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `project`                             | object          | `{id, slug, name}` strings.                                 |
 | `projectMetadataPath`                 | string          | Exactly `project/export.json`.                              |
 | `includedModules`                     | string[]        | Ordered subset of `data`, `registration`, `classification`. |
-| `atlas`                               | object or null  | `{id, key, version, name}` when configured.                 |
+| `atlas`                               | object or null  | `{id, key, version, name}` when exported.                   |
 | `selectedClassifierHeadIdsByStaining` | object          | Staining ID to selected classifier-head ID.                 |
 | `linkedTrainingRunIdsByStaining`      | object          | Staining ID to training-run ID or null.                     |
 
@@ -90,7 +92,11 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `requestedModules`                    | string[]        | Same module set as `includedModules`.      |
 | `selectedClassifierHeadIdsByStaining` | object          | Same selection map as the root manifest.   |
 
+The exporter records `exportedAt` separately when it builds `manifest.json` and `project/export.json`. Both timestamps must be valid, but they may differ. The SDK exposes the manifest time as `export.exported_at` and the project metadata time as `export.metadata.exported_at`. The `neuroqp inspect` command reports the manifest time.
+
 ### `project/project.json`
+
+`pixelSizeSource` can be `entered`, `atlas_fit`, or `awaiting_atlas_fit`. With `awaiting_atlas_fit`, both pixel sizes are nominal presets pending confirmation of the atlas fit. A null or missing source (older exports) leaves provenance unknown. Readers preserve unrecognized source strings.
 
 | Field                       | Type   | Nullable | Meaning                                |
 | --------------------------- | ------ | -------- | -------------------------------------- |
@@ -101,7 +107,10 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `wholeSliceMicronsPerPixel` | number | no       | Whole-slice pixel size.                |
 | `detailImageLabel`          | string | no       | Human label for detail images.         |
 | `detailMicronsPerPixel`     | number | no       | Detail-image pixel size.               |
+| `pixelSizeSource`           | string | yes      | Source of both pixel sizes.            |
 | `comments`                  | string | yes      | Project comments.                      |
+
+The project retains its configured `atlasId` even when `registration` is omitted. In that case the exporter writes `atlas: null` in `manifest.json`. If `atlasId` is non-null, a manifest atlas is required when `registration` is included, and any supplied atlas must have the same ID.
 
 ### Project collections
 
@@ -128,8 +137,10 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | Field      | Type   | Meaning                                       |
 | ---------- | ------ | --------------------------------------------- |
 | `_id`      | string | Slice database ID.                            |
-| `animalId` | string | Parent animal database ID.                    |
-| `apMm`     | number | Anterior-posterior coordinate in millimetres. |
+| `animalId` | string | Parent animal ID, omitted if unassigned.      |
+| `apMm`     | number | AP coordinate in mm, omitted if unset.        |
+
+A slice can lack either or both fields during setup. When present, `animalId` must identify an exported animal and `apMm` must be numeric. Neither accepts JSON null. The SDK represents omitted values as `None` and preserves a measured zero.
 
 `project/brain-regions.json` is an array of:
 
@@ -143,7 +154,7 @@ IDs are opaque strings. Consumers must not infer meaning from their shape.
 
 ## Data module
 
-For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `animalId`, `apMm`, and nullable `name`. Its first three values match the corresponding entry in `project/slices.json`.
+For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, optional `animalId` and `apMm`, and nullable `name`. The ID and both the presence and values of the optional fields must match the corresponding entry in `project/slices.json`.
 
 `data/slices/{sliceId}/images.json` is an array of:
 
@@ -158,7 +169,16 @@ For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `ani
 | `magnification`    | string  | Stored magnification label.                                 |
 | `originalFilename` | string  | Original uploaded filename.                                 |
 
-`archivePath` is exactly `data/slices/{sliceId}/images/{imageId}__{sanitizedOriginalFilename}` and must name an archive member. `sliceId` must match the containing directory and `stainingId` must exist in `project/stainings.json`. Image IDs and archive paths are unique within the export.
+`archivePath` is exactly `data/slices/{sliceId}/images/{imageId}__{exportedFilename}` and must name an archive member. `sliceId` must match the containing directory and `stainingId` must exist in `project/stainings.json`. Image IDs and archive paths are unique within the export.
+
+The exporter keeps the full `originalFilename` in JSON and builds the image member name as follows.
+
+1. Replace each `/` and `\` in the upload name with `_`.
+1. Compare the upload and stored file extensions case-insensitively, treating `.tif` and `.tiff` as equivalent. An extension is a final dot followed by one or more ASCII letters or digits. The stored extension defaults to `.tif` when absent.
+1. For matching formats, keep the upload extension exactly as written (for example, `scan.TIFF`). Otherwise append the lowercase stored extension to the sanitized name (for example, `brain1.czi.tif`).
+1. Reserve space for `{imageId}__` and the final extension. Keep the longest prefix of the remaining name that fits within 255 UTF-8 bytes total, without splitting a code point.
+
+The stored file URL is absent from `images.json`, so readers infer the candidate stored extension from the member name and verify the entire reconstructed path. Earlier v2 exports also permit the exact, untruncated sanitized upload name after `{imageId}__`, without an appended extension.
 
 `detection/cell-mask.tif` is present only when the slice has a cell-count mask. It is copied without decoding or transformation.
 
@@ -171,10 +191,16 @@ For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `ani
 | Field      | Type     | Meaning                                                                 |
 | ---------- | -------- | ----------------------------------------------------------------------- |
 | `slideId`  | string   | Slice ID matching its directory.                                        |
-| `apMm`     | number   | Registered AP coordinate in millimetres.                                |
+| `apMm`     | number   | AP coordinate in mm, omitted when no position is available.             |
 | `pointsV2` | object[] | Landmarks with `imageXPx`, `imageYPx`, `atlasPlaneXMm`, `atlasPlaneYMm` |
 
+The exporter uses the slice coordinate when available, then the saved registration coordinate. If both are absent, it omits `apMm` instead of writing null. The registration and its landmarks remain available.
+
 `detail-to-whole-slice.json` contains `slideId` plus `corners`, an ordered array of `{x, y}` pixel coordinates. Registration and alignment files are independent and either may be absent for a slice.
+
+The SDK keeps additional fields under their original names in `model_extra` on the atlas registration, its landmarks, the detail transform and its corners. Normalized fields take precedence over additional keys with the same name.
+
+For example, given a slice registration with an atlas registration, `registration.atlas_registration.model_extra` may contain `registrationId`, `registrationUpdatedAt`, `geometry`, `coordinateConvention`, `plane` and `sampledLabels`. A non-null `sampledLabels` value such as `section/manifest.json` is relative to the directory containing `atlas-registration.json`. The SDK retains the reference without following it or loading labels.
 
 ## Classification module
 
@@ -192,13 +218,12 @@ Each match entry contains `pairKey`, `stainingA`, `stainingB`, `matchPath`, and 
 
 ### Training data
 
-`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and nullable `trainingRun`. A training run may contain:
+`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and `trainingRun`. When no run is linked, `trainingRun` is null. A linked run always contains `id` and `status`. The exporter can include either, both, or neither of these metric groups.
 
-- `id`, `status`, `trainingDurationMs`;
-- `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`);
-- `recordedSampleCounts`;
-- numeric-array `histories`;
-- `coverage`, `confidence`, and `convergence` metric objects.
+- Final metrics include `trainingDurationMs` and `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`).
+- Raw metrics include `recordedSampleCounts` and numeric-array `histories`. The exporter can also include `coverage`, `confidence`, and `convergence` metric objects.
+
+The exporter omits unavailable groups. The SDK returns `None` for omitted fields and preserves measured zeros and empty histories. To preserve omissions when serializing a run, use `run.model_dump(by_alias=True, exclude_unset=True)`.
 
 Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `stainingId`, `stainingName`, nullable numeric `cellId`, optional `cellDetectionRunId`, `label` (`on` or `off`), and numeric-millisecond `createdAt`. The file may be empty.
 
@@ -210,7 +235,7 @@ Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `st
 - `sourceLineage`, either `{kind: "shared_detection", cellCountId}` or `{kind: "independent_detection", cellDetectionRunId}`;
 - nullable `onCount`, `offCount`, and `threshold`;
 - numeric-millisecond `timestamp`;
-- `npzPath`, which exactly names the slice result member.
+- `npzPath`, which must name the existing member `classification/stainings/{stainingId}/results/slices/{sliceId}.npz` exactly.
 
 Classification NPZ members use these arrays:
 
@@ -224,11 +249,15 @@ Classification NPZ members use these arrays:
 | `threshold`   | `(1,)` | `float32`                | Classification threshold.                   |
 | `staining`    | `(1,)` | legacy object or Unicode | Redundant staining name.                    |
 
-All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode. `onCount + offCount == N`; when counts and threshold are present, `is_on` agrees with `intensities >= threshold`.
+All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode.
+
+Each non-null count must agree with `is_on`. When the index threshold is present, the NPZ threshold must equal its float32 representation. The producer computes `is_on` by comparing `intensities >= threshold` at the precision of the JSON cutoff before rounding it for storage. For v2 compatibility, readers also accept a mask computed with the stored threshold. One comparison must explain the entire slice. If the index threshold is null, use the NPZ threshold alone.
 
 ### Match index and NPZ
 
 `matches/{pairKey}/match.json` contains `pairKey`, `stainingA`, `stainingB`, `exclusions`, and `slices`. A slice entry contains `sliceId`, `sliceName`, `sideA` and `sideB` staining/detection identities and nullable unmatched counts, `algorithmVersion`, `overlapThreshold`, numeric-millisecond `timestamp`, nullable `candidatePairCount` and `matchedCount`, and `npzPath`. The side order records the actual NPZ orientation and may differ from the lexical staining order.
+
+`npzPath` must name the existing member `classification/matches/{pairKey}/slices/{sliceId}.npz` exactly. Use the exported `pairKey` regardless of the slice's side order.
 
 Match NPZ members use scalar `schema_version` (`int32`), `algorithm_version` (Unicode), and `overlap_threshold` (`float32`), plus aligned `(M,)` arrays:
 
