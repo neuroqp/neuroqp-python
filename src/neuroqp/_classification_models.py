@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from .models import EntityReference, NormalizedDatetime, Record
 
@@ -79,17 +79,46 @@ class SampleCounts(Record):
 
 
 class TrainingRun(Record):
-    """Store the exported summary of one classifier training run."""
+    """Store the exported summary of one classifier training run.
+
+    Final metrics and raw metrics are independently optional. Missing values
+    are represented by ``None`` so measured zeros remain distinguishable.
+    """
 
     id: str
     status: str
-    training_duration_ms: float = Field(alias="trainingDurationMs")
-    final_metrics: dict[str, float | int] = Field(alias="finalMetrics")
-    recorded_sample_counts: SampleCounts = Field(alias="recordedSampleCounts")
-    histories: dict[str, tuple[float, ...]]
+    training_duration_ms: float | None = Field(default=None, alias="trainingDurationMs")
+    final_metrics: dict[str, float | int] | None = Field(
+        default=None, alias="finalMetrics"
+    )
+    recorded_sample_counts: SampleCounts | None = Field(
+        default=None, alias="recordedSampleCounts"
+    )
+    histories: dict[str, tuple[float, ...]] | None = None
     coverage: dict[str, Any] | None = None
     confidence: dict[str, Any] | None = None
     convergence: dict[str, Any] | None = None
+
+    @field_validator(
+        "training_duration_ms",
+        "final_metrics",
+        "recorded_sample_counts",
+        "histories",
+        mode="before",
+    )
+    @classmethod
+    def _non_null_metric(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("omit unavailable metrics instead of supplying null")
+        return value
+
+    @model_validator(mode="after")
+    def _check_metric_groups(self) -> Self:
+        if (self.training_duration_ms is None) != (self.final_metrics is None):
+            raise ValueError("trainingDurationMs and finalMetrics must occur together")
+        if (self.recorded_sample_counts is None) != (self.histories is None):
+            raise ValueError("recordedSampleCounts and histories must occur together")
+        return self
 
 
 class TrainingSummary(Record):
