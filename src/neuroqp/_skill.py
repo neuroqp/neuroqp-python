@@ -11,13 +11,16 @@ import shutil
 import stat
 import tempfile
 import time
-import urllib.error
 import urllib.request
 import zipfile
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path, PurePosixPath
 from typing import Literal, cast
 from urllib.parse import urlparse
+
+from ._skill_update import replace_directories
 
 Agent = Literal["codex", "claude", "all"]
 Scope = Literal["project", "user"]
@@ -80,17 +83,90 @@ def install_skill(
             "Use `neuroqp skill update` for an installed NeuroQP skill."
         )
 
-    installed: list[Path] = []
+    reserved: dict[Path, os.stat_result] = {}
+    owned: dict[Path, os.stat_result] = {}
     try:
-        for target in targets:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(source, target)
-            installed.append(target)
-    except OSError as error:
-        for target in installed:
-            shutil.rmtree(target, ignore_errors=True)
-        raise SkillError(f"could not install the skill: {error}") from error
-    return tuple(installed)
+        with ExitStack() as stack:
+            staged: dict[Path, Path] = {}
+            for target in targets:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                temporary = stack.enter_context(
+                    tempfile.TemporaryDirectory(prefix=".neuroqp-", dir=target.parent)
+                )
+                bundle = Path(temporary) / "new"
+                shutil.copytree(source, bundle)
+                staged[target] = bundle
+
+                # Record the staged files before rename can expose them or be
+                # interrupted. Never adopt another writer's files for rollback.
+                for path in (bundle, *sorted(bundle.rglob("*"))):
+                    owned[target / path.relative_to(bundle)] = _prepare_entry(path)
+
+            # Windows rename refuses existing destinations. POSIX rename can
+            # replace empty directories, so reserve every name exclusively.
+            if os.name != "nt":
+                for target in targets:
+                    reserved[target] = _reserve_destination(target)
+            for target, bundle in staged.items():
+                if target in reserved and not os.path.samestat(
+                    target.lstat(), reserved[target]
+                ):
+                    raise FileExistsError(f"skill destination changed: {target}")
+                bundle.rename(target)
+    except BaseException as error:
+        _rollback_install(owned)
+        _rollback_install(reserved)
+        if isinstance(error, OSError):
+            raise SkillError(f"could not install the skill: {error}") from error
+        raise
+    return targets
+
+
+def _prepare_entry(path: Path) -> os.stat_result:
+    # copytree preserves read-only package modes. Moving the bundle and
+    # removing children need writable directories, and Windows also requires
+    # writable files for unlink. Only adjust the private copy.
+    info = path.lstat()
+    if not info.st_mode & stat.S_IWUSR and (
+        stat.S_ISDIR(info.st_mode) or os.name == "nt"
+    ):
+        path.chmod(info.st_mode | stat.S_IWUSR)
+        return path.lstat()
+    return info
+
+
+def _reserve_destination(target: Path) -> os.stat_result:
+    target.mkdir()
+    try:
+        return target.lstat()
+    except BaseException:
+        with suppress(OSError):
+            target.rmdir()
+        raise
+
+
+def _rollback_install(owned: dict[Path, os.stat_result]) -> None:
+    # Never recursively delete a published directory. A concurrent writer may
+    # have added, replaced, or edited files since the first agent was installed.
+    for path, original in reversed(owned.items()):
+        with suppress(OSError):
+            if any(
+                not os.path.samestat(parent.lstat(), owned[parent])
+                for parent in path.parents
+                if parent in owned
+            ):
+                continue
+            current = path.lstat()
+            if not os.path.samestat(current, original):
+                continue
+            if stat.S_ISDIR(original.st_mode):
+                path.rmdir()
+            elif (
+                current.st_mtime_ns == original.st_mtime_ns
+                and current.st_ctime_ns == original.st_ctime_ns
+                and current.st_size == original.st_size
+            ):
+                path.unlink()
 
 
 def update_skill(
@@ -103,6 +179,7 @@ def update_skill(
     """Update installed targets to the newest compatible skill."""
 
     targets = _skill_targets(agent, scope, project_root, user_home)
+    originals: dict[Path, os.stat_result] = {}
     local_metadata: dict[Path, SkillMetadata] = {}
     for target in targets:
         if not target.is_dir():
@@ -110,6 +187,10 @@ def update_skill(
                 f"NeuroQP skill is not installed at {target}. "
                 "Run `neuroqp skill install` first."
             )
+        try:
+            originals[target] = target.lstat()
+        except OSError as error:
+            raise SkillError(f"could not inspect {target}: {error}") from error
         local_metadata[target] = _load_skill_metadata(target)
 
     package_version = importlib.metadata.version("neuroqp")
@@ -129,7 +210,13 @@ def update_skill(
     if not outdated:
         return ()
 
-    archive = _download(remote.url)
+    try:
+        archive = _download(remote.url)
+    except (OSError, HTTPException) as error:
+        raise SkillError(
+            "could not download the skill bundle. Check your connection and retry."
+        ) from error
+
     digest = hashlib.sha256(archive).hexdigest()
     if digest != remote.sha256:
         raise SkillError("downloaded skill archive failed SHA-256 verification")
@@ -139,8 +226,16 @@ def update_skill(
         downloaded_metadata = _load_skill_metadata(source)
         if downloaded_metadata != SkillMetadata(remote.version, package_minor):
             raise SkillError("downloaded skill metadata does not match the manifest")
-        for target in outdated:
-            _replace_directory(source, target)
+        try:
+            # Agent skill directories may alias one another. Swap each entry
+            # once, without following a symlink at the skill itself.
+            destinations = {
+                path.parent.resolve(strict=True) / path.name: originals[path]
+                for path in outdated
+            }
+            replace_directories(source, destinations)
+        except OSError as error:
+            raise SkillError(f"could not update the skill: {error}") from error
     return tuple(outdated)
 
 
@@ -245,7 +340,7 @@ def _fetch_manifest(*, force: bool) -> RemoteManifest:
     try:
         payload = _download(_MANIFEST_URL)
         manifest = _parse_manifest(payload)
-    except (OSError, SkillError, urllib.error.URLError) as error:
+    except (OSError, HTTPException, SkillError) as error:
         raise SkillError("could not check NeuroQP skill updates") from error
 
     try:
@@ -335,24 +430,6 @@ def _extract_skill(archive: bytes, destination: Path) -> Path:
     if not root.is_dir():
         raise SkillError("downloaded skill archive has no skill directory")
     return root
-
-
-def _replace_directory(source: Path, target: Path) -> None:
-    temporary = Path(tempfile.mkdtemp(prefix=".neuroqp-skill-", dir=target.parent))
-    staged = temporary / "new"
-    backup = temporary / "old"
-    try:
-        shutil.copytree(source, staged)
-        target.rename(backup)
-        try:
-            staged.rename(target)
-        except OSError:
-            backup.rename(target)
-            raise
-    except OSError as error:
-        raise SkillError(f"could not update {target}: {error}") from error
-    finally:
-        shutil.rmtree(temporary, ignore_errors=True)
 
 
 def _minor_version(version: str) -> str:

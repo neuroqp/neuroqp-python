@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from functools import cache
 from typing import Any
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -15,6 +16,7 @@ from .models import (
     ExportLimits,
     ExportMetadata,
     Manifest,
+    Module,
     ProjectMetadata,
     Slice,
     Staining,
@@ -46,12 +48,30 @@ def _read_json(
         issues.extend(error.issues)
         return None
     try:
-        return json.loads(data.decode("utf-8"))
+        value = json.loads(data.decode("utf-8"))
+        if value is None:
+            issues.append(_issue(path, "invalid_field", "JSON member cannot be null"))
+        return value
     except UnicodeDecodeError as error:
         issues.append(_issue(path, "invalid_utf8", str(error)))
     except json.JSONDecodeError as error:
         issues.append(_issue(path, "invalid_json", error.msg, f"line {error.lineno}"))
     return None
+
+
+def _read_json_object(
+    storage: Storage,
+    path: str,
+    limits: ExportLimits,
+    issues: list[ValidationIssue],
+) -> dict[str, Any] | None:
+    value = _read_json(storage, path, limits, issues)
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        issues.append(_issue(path, "invalid_field", "expected a JSON object"))
+        return None
+    return value
 
 
 def _read_jsonl[ModelT: BaseModel](
@@ -75,7 +95,7 @@ def _read_jsonl[ModelT: BaseModel](
     except UnicodeDecodeError as error:
         issues.append(_issue(path, "invalid_utf8", str(error)))
         return None
-    for line_number, line in enumerate(text.splitlines(), 1):
+    for line_number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -83,6 +103,16 @@ def _read_jsonl[ModelT: BaseModel](
         except json.JSONDecodeError as error:
             issues.append(
                 _issue(path, "invalid_json", error.msg, f"line {line_number}")
+            )
+            continue
+        if not isinstance(value, dict):
+            issues.append(
+                _issue(
+                    path,
+                    "invalid_field",
+                    "expected a JSON object",
+                    f"line {line_number}",
+                )
             )
             continue
         record = _parse_model(model, value, path, issues, prefix=f"{line_number}.")
@@ -108,6 +138,11 @@ def _parse_model[ModelT: BaseModel](
         return None
 
 
+@cache
+def _list_adapter[ModelT: BaseModel](model: type[ModelT]) -> TypeAdapter[list[ModelT]]:
+    return TypeAdapter(list[model])  # type: ignore[valid-type]
+
+
 def _parse_list[ModelT: BaseModel](
     model: type[ModelT],
     value: Any | None,
@@ -119,7 +154,7 @@ def _parse_list[ModelT: BaseModel](
     if value is None:
         return None
     try:
-        return tuple(TypeAdapter(list[model]).validate_python(value))  # type: ignore[valid-type]
+        return tuple(_list_adapter(model).validate_python(value))
     except ValidationError as error:
         _validation_issues(error, path, issues, prefix)
         return None
@@ -158,9 +193,21 @@ def _check_duplicates(
     issues: list[ValidationIssue],
     *,
     code: str = "duplicate_id",
+    field: str | None = None,
 ) -> None:
     for duplicate in _duplicates(values):
-        issues.append(_issue(path, code, f"duplicate {label}: {duplicate}"))
+        issues.append(_issue(path, code, f"duplicate {label}: {duplicate}", field))
+
+
+def _check_slice_nulls(
+    record: Slice, path: str, issues: list[ValidationIssue], prefix: str = ""
+) -> None:
+    # The wire format omits unset values. Only normalized records use None.
+    for name, key in (("animal_id", "animalId"), ("slice_coordinate_mm", "apMm")):
+        if name in record.model_fields_set and getattr(record, name) is None:
+            issues.append(
+                _issue(path, "invalid_field", f"{key} cannot be null", prefix + key)
+            )
 
 
 def _cross_validate(
@@ -182,10 +229,27 @@ def _cross_validate(
                 "projectMetadataPath",
             )
         )
+    if manifest is not None:
+        _check_duplicates(
+            "manifest.json",
+            "module",
+            manifest.included_modules,
+            issues,
+            code="duplicate_module",
+            field="includedModules",
+        )
+    if metadata is not None:
+        _check_duplicates(
+            "project/export.json",
+            "module",
+            metadata.requested_modules,
+            issues,
+            code="duplicate_module",
+            field="requestedModules",
+        )
     if manifest is not None and metadata is not None:
         comparisons = (
             ("exportVersion", manifest.export_version, metadata.export_version),
-            ("exportedAt", manifest.exported_at, metadata.exported_at),
             ("exportId", manifest.export_id, metadata.export_id),
             ("projectId", manifest.project.id, metadata.project_id),
             (
@@ -249,7 +313,8 @@ def _cross_validate(
     )
     animal_ids = {animal.id for animal in animals or ()}
     for index, slice_ in enumerate(slices or ()):
-        if slice_.animal_id not in animal_ids:
+        _check_slice_nulls(slice_, "project/slices.json", issues, f"{index}.")
+        if slice_.animal_id is not None and slice_.animal_id not in animal_ids:
             issues.append(
                 _issue(
                     "project/slices.json",
@@ -275,7 +340,11 @@ def _cross_validate(
         if (
             project is not None
             and project.atlas_id is not None
-            and (manifest.atlas is None or project.atlas_id != manifest.atlas.id)
+            and (
+                Module.REGISTRATION in manifest.included_modules
+                if manifest.atlas is None
+                else project.atlas_id != manifest.atlas.id
+            )
         ):
             issues.append(
                 _issue(

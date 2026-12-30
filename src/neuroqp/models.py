@@ -18,14 +18,20 @@ from pydantic import (
 
 def _parse_datetime(value: Any) -> Any:
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value / 1000, tz=UTC)
+        try:
+            return datetime.fromtimestamp(value / 1000, tz=UTC)
+        except (OverflowError, OSError) as error:
+            raise ValueError("Unix milliseconds are out of range") from error
     return value
 
 
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
+    try:
+        return value.astimezone(UTC)
+    except OverflowError as error:
+        raise ValueError("Timestamp is out of range in UTC") from error
 
 
 NormalizedDatetime = Annotated[
@@ -117,7 +123,8 @@ class Manifest(Record):
     included_modules
         Modules actually included in the export.
     atlas
-        Atlas identity when the project has an atlas, otherwise ``None``.
+        Exported atlas identity, or ``None`` when omitted. The configured
+        atlas ID remains available as ``ProjectMetadata.atlas_id``.
     selected_classifier_head_ids_by_staining
         Mapping from staining IDs to selected classifier IDs.
     linked_training_run_ids_by_staining
@@ -171,6 +178,19 @@ class ExportMetadata(Record):
     )
 
 
+def _reject_boolean_pixel_size(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("pixel size must be a number")
+    return value
+
+
+_PixelSize = Annotated[
+    float,
+    Field(gt=0, allow_inf_nan=False),
+    BeforeValidator(_reject_boolean_pixel_size),
+]
+
+
 class ProjectMetadata(Record):
     """Describe the project's image scales and annotations.
 
@@ -198,10 +218,21 @@ class ProjectMetadata(Record):
     type: str
     atlas_id: str | None = Field(alias="atlasId")
     whole_slice_label: str = Field(alias="wholeSliceLabel")
-    whole_slice_microns_per_pixel: float = Field(alias="wholeSliceMicronsPerPixel")
+    whole_slice_microns_per_pixel: _PixelSize = Field(alias="wholeSliceMicronsPerPixel")
     detail_image_label: str = Field(alias="detailImageLabel")
-    detail_microns_per_pixel: float = Field(alias="detailMicronsPerPixel")
+    detail_microns_per_pixel: _PixelSize = Field(alias="detailMicronsPerPixel")
     comments: str | None
+
+    @property
+    def pixel_size_source(self) -> str | None:
+        """Source of both pixel sizes, or ``None`` if unspecified.
+
+        With ``awaiting_atlas_fit``, both values are nominal presets.
+        """
+
+        # Keep the original additive field available to callers via model_extra.
+        source = (self.model_extra or {}).get("pixelSizeSource")
+        return source if isinstance(source, str) else None
 
 
 class Staining(Record):
@@ -246,20 +277,20 @@ class Slice(Record):
     id
         Opaque slice identifier.
     animal_id
-        Identifier of the parent animal.
+        Identifier of the parent animal, or ``None`` if unassigned.
     slice_coordinate_mm
-        Anterior-posterior coordinate in millimetres.
+        Anterior-posterior coordinate in millimetres, or ``None`` if unset.
     name
         Human-readable slice name, or ``None``.
     """
 
     id: str = Field(alias="_id")
-    animal_id: str = Field(alias="animalId")
-    slice_coordinate_mm: float = Field(alias="apMm")
+    animal_id: str | None = Field(default=None, alias="animalId")
+    slice_coordinate_mm: float | None = Field(default=None, alias="apMm")
     name: str | None = None
 
     @property
-    def ap_mm(self) -> float:
+    def ap_mm(self) -> float | None:
         """Backward-compatible name for the AP coordinate."""
 
         return self.slice_coordinate_mm
@@ -342,13 +373,13 @@ class AtlasRegistration(Record):
     slice_id
         Identifier of the registered slice.
     slice_coordinate_mm
-        Registered anterior-posterior coordinate in millimetres.
+        Registered AP coordinate in millimetres, or ``None`` if unset.
     landmarks
         Corresponding image-pixel and atlas-plane points.
     """
 
     slice_id: str
-    slice_coordinate_mm: float
+    slice_coordinate_mm: float | None = None
     landmarks: tuple[RegistrationLandmark, ...]
 
 

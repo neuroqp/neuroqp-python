@@ -8,12 +8,14 @@ from pydantic import BaseModel, Field
 
 from ._classification import _ClassificationData, _MatchData
 from ._storage import Storage
+from ._training import _check_current_samples, _read_training_summary
 from ._validation import (
     _check_duplicates,
     _issue,
     _parse_list,
     _parse_model,
     _read_json,
+    _read_json_object,
     _read_jsonl,
 )
 from .models import (
@@ -28,7 +30,6 @@ from .models import (
     SliceExclusion,
     Staining,
     TrainingSample,
-    TrainingSummary,
     ValidationIssue,
 )
 
@@ -67,6 +68,11 @@ def _reference_id(
     return reference.id if reference is not None else None
 
 
+def _matches_npz_path(path: str, prefix: str, slice_id: str) -> bool:
+    # Avoid copying a potentially large index prefix for each slice.
+    return path.startswith(prefix) and path[len(prefix) :] == f"{slice_id}.npz"
+
+
 def _validate_classification(
     storage: Storage,
     manifest: Manifest,
@@ -76,8 +82,8 @@ def _validate_classification(
     issues: list[ValidationIssue],
 ) -> tuple[tuple[_ClassificationData, ...], tuple[_MatchData, ...]]:
     path = "classification/manifest.json"
-    value = _read_json(storage, path, limits, issues)
-    if not isinstance(value, dict):
+    value = _read_json_object(storage, path, limits, issues)
+    if value is None:
         return (), ()
     if value.get("exportVersion") != "v2":
         issues.append(_issue(path, "unsupported_version", "exportVersion must be v2"))
@@ -93,6 +99,7 @@ def _validate_classification(
             _issue(path, "invalid_field", "matches must be an array", "matches")
         )
         match_entries = []
+    linked_runs = manifest.linked_training_run_ids_by_staining
     staining_ids = {item.id for item in stainings}
     slice_ids = {item.id for item in slices}
     selected = manifest.selected_classifier_head_ids_by_staining
@@ -108,6 +115,40 @@ def _validate_classification(
         staining_id = _reference_id(
             entry.get("staining"), path, f"{prefix}.staining", issues
         )
+        summary_path = entry.get("trainingSummaryPath")
+        training = _read_training_summary(
+            storage,
+            summary_path,
+            staining_id,
+            linked_runs,
+            limits,
+            issues,
+        )
+        samples_path = entry.get("trainingSamplesPath")
+        samples = None
+        sample_issue_start = len(issues)
+        if isinstance(samples_path, str) and samples_path in storage.members:
+            samples = _read_jsonl(TrainingSample, storage, samples_path, limits, issues)
+        if samples is not None and staining_id is not None and samples_path is not None:
+            for sample in samples:
+                if (
+                    sample.staining_id != staining_id
+                    or sample.slice_id not in slice_ids
+                ):
+                    issues.append(
+                        _issue(
+                            samples_path,
+                            "invalid_reference",
+                            "training sample references an unknown slice or staining",
+                        )
+                    )
+            # JSONL parsing retains good rows even when other rows are invalid.
+            if (
+                training is not None
+                and summary_path is not None
+                and len(issues) == sample_issue_start
+            ):
+                _check_current_samples(training, summary_path, samples, issues)
         manifest_classifier_id = _reference_id(
             entry.get("classifier"), path, f"{prefix}.classifier", issues
         )
@@ -157,30 +198,20 @@ def _validate_classification(
             issues.append(
                 _issue(path, "unknown_staining", f"unknown staining {staining_id}")
             )
+        classifier_path = paths["classifierPath"]
         classifier = _parse_model(
             ClassifierMetadata,
-            _read_json(storage, paths["classifierPath"], limits, issues),
-            paths["classifierPath"],
+            _read_json(storage, classifier_path, limits, issues),
+            classifier_path,
             issues,
         )
-        training = _parse_model(
-            TrainingSummary,
-            _read_json(storage, paths["trainingSummaryPath"], limits, issues),
-            paths["trainingSummaryPath"],
-            issues,
+        index_value = _read_json_object(
+            storage, paths["resultIndexPath"], limits, issues
         )
-        samples = _read_jsonl(
-            TrainingSample,
-            storage,
-            paths["trainingSamplesPath"],
-            limits,
-            issues,
-        )
-        index_value = _read_json(storage, paths["resultIndexPath"], limits, issues)
         result_index: tuple[ClassificationResultInfo, ...] | None = None
         index_staining_id: str | None = None
         index_classifier_id: str | None = None
-        if isinstance(index_value, dict):
+        if index_value is not None:
             index_staining_id = _reference_id(
                 index_value.get("staining"),
                 paths["resultIndexPath"],
@@ -212,36 +243,21 @@ def _validate_classification(
             ):
                 issues.append(
                     _issue(
-                        paths["classifierPath"],
+                        classifier_path,
                         "inconsistent_reference",
                         "staining or classifier identity is inconsistent",
                     )
                 )
-            linked_run = manifest.linked_training_run_ids_by_staining.get(staining_id)
-            if linked_run != classifier.training_run_id:
+            if (
+                staining_id in linked_runs
+                and linked_runs[staining_id] != classifier.training_run_id
+            ):
                 issues.append(
                     _issue(
-                        paths["classifierPath"],
+                        classifier_path,
                         "inconsistent_reference",
                         "trainingRunId does not agree with manifest.json",
                         "trainingRunId",
-                    )
-                )
-        if training is not None and training.staining.id != staining_id:
-            issues.append(
-                _issue(
-                    paths["trainingSummaryPath"],
-                    "inconsistent_reference",
-                    "staining identity does not agree with classification manifest",
-                )
-            )
-        for sample in samples or ():
-            if sample.staining_id != staining_id or sample.slice_id not in slice_ids:
-                issues.append(
-                    _issue(
-                        paths["trainingSamplesPath"],
-                        "invalid_reference",
-                        "training sample references an unknown slice or staining",
                     )
                 )
         for exclusion in omitted:
@@ -255,7 +271,8 @@ def _validate_classification(
                     )
                 )
         result_slice_ids: list[str] = []
-        for result in result_index or ():
+        result_prefix = f"classification/stainings/{staining_id}/results/slices/"
+        for row, result in enumerate(result_index or ()):
             result_slice_ids.append(result.slice_id)
             if (
                 result.slice_id not in slice_ids
@@ -277,6 +294,15 @@ def _validate_classification(
                         "invalid_reference",
                         "npzPath must name an existing member",
                         "npzPath",
+                    )
+                )
+            elif not _matches_npz_path(result.npz_path, result_prefix, result.slice_id):
+                issues.append(
+                    _issue(
+                        paths["resultIndexPath"],
+                        "invalid_reference",
+                        "npzPath must match the stainingId and sliceId",
+                        f"slices.{row}.npzPath",
                     )
                 )
         _check_duplicates(
@@ -340,8 +366,8 @@ def _validate_classification(
                 )
             )
             continue
-        match_value = _read_json(storage, match_path, limits, issues)
-        if not isinstance(match_value, dict):
+        match_value = _read_json_object(storage, match_path, limits, issues)
+        if match_value is None:
             continue
         match = _parse_model(_MatchIdentity, match_value, match_path, issues)
         omitted = _required_list(
@@ -400,7 +426,8 @@ def _validate_classification(
                     )
                 )
         result_slice_ids = []
-        for match_result in match_result_index:
+        match_prefix = f"classification/matches/{pair_key}/slices/"
+        for row, match_result in enumerate(match_result_index):
             result_slice_ids.append(match_result.slice_id)
             if (
                 match_result.slice_id not in slice_ids
@@ -416,6 +443,17 @@ def _validate_classification(
                         match_path,
                         "invalid_reference",
                         "match result references an unknown or inconsistent object",
+                    )
+                )
+            elif not _matches_npz_path(
+                match_result.npz_path, match_prefix, match_result.slice_id
+            ):
+                issues.append(
+                    _issue(
+                        match_path,
+                        "invalid_reference",
+                        "npzPath must match the pairKey and sliceId",
+                        f"slices.{row}.npzPath",
                     )
                 )
         _check_duplicates(
