@@ -48,6 +48,12 @@ neuroqp skill update --agent claude
 
 If you use both Codex and Claude Code, install or update both copies with `--agent all`.
 
+## Recover from a failed skill update
+
+A successful update replaces the entire skill directory. Save local changes elsewhere before updating. Avoid editing the installation or running another update at the same time. Directory swaps are not atomic, and `--agent all` can temporarily leave the two copies at different versions.
+
+If an update fails, NeuroQP tries to restore each original. If the error lists a backup, release any file locks first. Move any competing installation aside without overwriting it, then move the reported `old` directory back to the exact destination shown in the error. Repeat for each listed backup. Check your files, save any local changes elsewhere and retry the same update command.
+
 ## Use an AI coding agent without installing the skill
 
 An AI coding agent can use the online AI-readable documentation without installing the NeuroQP skill. `llms.txt` is a concise index of the public documentation and links to expanded Markdown versions of every page. `llms-full.txt` contains the complete documentation in one file.
