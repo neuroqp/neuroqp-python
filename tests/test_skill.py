@@ -12,18 +12,32 @@ from urllib.error import URLError
 
 import pytest
 
-from neuroqp import _skill
+from neuroqp import __version__, _skill
 from neuroqp.cli import main
+
+
+def _set_legacy_metadata(bundle: Path, version: str) -> None:
+    # Keep the simulated 0.1 release history independent of the bundled version.
+    metadata_path = bundle / "skill.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata.update(version=version, neuroqpMinor="0.1")
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+
+def _install_legacy_skill(
+    tmp_path: Path, agent: _skill.Agent = "codex"
+) -> tuple[Path, ...]:
+    targets = _skill.install_skill(agent, project_root=tmp_path)
+    for target in targets:
+        _set_legacy_metadata(target, "0.1.0")
+    return targets
 
 
 def _archive_with_version(tmp_path: Path, version: str) -> bytes:
     source = Path(__file__).parents[1] / "skills" / "neuroqp-python"
     bundle = tmp_path / "neuroqp-python"
     shutil.copytree(source, bundle)
-    metadata_path = bundle / "skill.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    metadata["version"] = version
-    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    _set_legacy_metadata(bundle, version)
 
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
@@ -81,7 +95,9 @@ def test_install_skill_project_targets(
     assert installed == tuple(tmp_path / path for path in relative_paths)
     for path in installed:
         assert (path / "SKILL.md").is_file()
-        assert _skill._load_skill_metadata(path).version == "0.1.0"
+        assert _skill._load_skill_metadata(path).neuroqp_minor == _skill._minor_version(
+            __version__
+        )
 
 
 def test_install_skill_user_targets(tmp_path: Path) -> None:
@@ -104,7 +120,7 @@ def test_update_skill_downloads_verified_compatible_bundle(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    target = _skill.install_skill("codex", project_root=tmp_path)[0]
+    target = _install_legacy_skill(tmp_path)[0]
     archive = _archive_with_version(tmp_path / "remote", "0.1.1")
     remote = _skill.RemoteSkill(
         "0.1.1",
@@ -136,7 +152,7 @@ def test_cli_reports_interrupted_skill_download(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     monkeypatch.setattr(importlib.metadata, "version", lambda _name: "0.1.0")
-    target = _skill.install_skill("codex")[0]
+    target = _install_legacy_skill(tmp_path)[0]
 
     def download(url: str) -> bytes:
         if url == _skill._MANIFEST_URL:
@@ -155,7 +171,7 @@ def test_update_skill_rejects_bad_hash(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _skill.install_skill("codex", project_root=tmp_path)
+    _install_legacy_skill(tmp_path)
     archive = _archive_with_version(tmp_path / "remote", "0.1.1")
     manifest = _skill.RemoteManifest(
         None,
@@ -186,7 +202,7 @@ def test_update_skill_requires_a_compatible_published_skill(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _skill.install_skill("codex", project_root=tmp_path)
+    _install_legacy_skill(tmp_path)
     manifest = _skill.RemoteManifest(
         None,
         "https://pypi.org/project/neuroqp/",
@@ -204,7 +220,7 @@ def test_update_skill_checks_downloaded_metadata(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _skill.install_skill("codex", project_root=tmp_path)
+    _install_legacy_skill(tmp_path)
     archive = _archive_with_version(tmp_path / "remote", "0.1.2")
     remote = _skill.RemoteSkill(
         "0.1.1",
@@ -229,7 +245,7 @@ def test_update_notifications_report_skill_and_package(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    skill_root = _skill.install_skill("codex", project_root=tmp_path)[0]
+    skill_root = _install_legacy_skill(tmp_path)[0]
     manifest = _skill.RemoteManifest(
         "0.2.0",
         "https://pypi.org/project/neuroqp/",
@@ -256,7 +272,7 @@ def test_update_notifications_report_incompatible_skill(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    skill_root = _skill.install_skill("codex", project_root=tmp_path)[0]
+    skill_root = _install_legacy_skill(tmp_path)[0]
     manifest = _skill.RemoteManifest(
         None,
         "https://pypi.org/project/neuroqp/",

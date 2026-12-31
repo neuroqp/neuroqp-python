@@ -31,7 +31,7 @@ For every row `i`, `cell_ids[i]`, `centroids[i]`, `probabilities[i]`, and `is_po
 | `probabilities` | `(N,)` | Classifier probability |
 | `is_positive` | `(N,)` | Exported positive/negative decision |
 
-Use `is_positive` for the authoritative exported classification. It is validated against `probabilities >= threshold`. Apply another threshold only for an explicitly described sensitivity analysis.
+Use `is_positive` for the authoritative exported classification. Rounding the cutoff to the float32 value in `result.threshold` can change borderline decisions. To reproduce the exporter’s comparison when `result.metadata.threshold` is available, use `result.probabilities >= np.float64(result.metadata.threshold)`. The SDK also accepts whole masks computed with the stored float32 cutoff. Apply another threshold only for an explicitly described sensitivity analysis.
 
 Centroids use the source detection image or mask coordinate system. The origin is at the top-left, x increases rightward, and y increases downward. They are not micrometres or atlas coordinates. Use `(slice_id, cell_id)` as the unique cell key.
 
