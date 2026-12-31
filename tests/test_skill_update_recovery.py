@@ -10,7 +10,7 @@ import pytest
 
 from neuroqp import _skill
 from neuroqp.cli import main
-from tests.test_skill import _archive_with_version
+from tests.test_skill import _archive_with_version, _install_legacy_skill
 
 _UPDATE = ["skill", "update", "--agent", "all"]
 
@@ -18,7 +18,7 @@ _UPDATE = ["skill", "update", "--agent", "all"]
 @pytest.fixture
 def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, ...]:
     monkeypatch.chdir(tmp_path)
-    targets = _skill.install_skill("all")
+    targets = _install_legacy_skill(tmp_path, "all")
     for target in targets:
         (target / "note.txt").write_text("original")
     archive = _archive_with_version(tmp_path / "remote", "0.1.2")

@@ -46,14 +46,14 @@ ZIP archives and extracted export directories have the same object model. If a t
 - Use exact-name helpers for interactive work only when the name is unique.
 - List available stainings, classifications, match `pair_key` values, and optional modules instead of guessing them.
 - Check `export.registration` and `export.classification` for `None`.
+- Iterate `export.slices` to include unassigned slices. Check `slice_.animal_id` and `slice_.slice_coordinate_mm` independently for `None`. An AP coordinate of zero is valid.
 - Keep the export open while following relationships or opening artifacts.
 - Metadata records and already-loaded NumPy result arrays remain usable after the export closes.
 
 ```python
 with open_export(PROJECT_FILE) as export:
-    for animal in export.animals:
-        for slice_ in animal.slices:
-            print(animal.id, slice_.id, slice_.slice_coordinate_mm)
+    for slice_ in export.slices:
+        print(slice_.animal_id, slice_.id, slice_.slice_coordinate_mm)
 
     if export.classification is not None:
         for classification in export.classification.classifications:
@@ -75,6 +75,8 @@ with open_export(PROJECT_FILE) as export:
 - Do not assume two images or masks share a pixel grid merely because they belong to the same slice.
 - Use exported `is_positive` values unless the analysis explicitly explores another threshold.
 - Keep omitted slices separate from measured zeros.
+- Keep unassigned slices visible in quality-control summaries and resolve missing assignments before aggregating by animal.
+- Check `export.project.pixel_size_source` before converting distances. `awaiting_atlas_fit` means both project pixel sizes are nominal presets. `None` means their source is unknown.
 - Use `(slice_id, cell_id)` as a classification-cell key because cell IDs can repeat across slices.
 - Read match side metadata instead of inferring side A and B from a pair key.
 - Aggregate at the experimental unit chosen by the study design; do not treat cells or slices as independent animals.
