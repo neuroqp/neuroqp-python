@@ -8,6 +8,11 @@
       "sha256": "a7d8a1795e53217f65dce443cb9f6591059beb97169352310742408b9ef36a8b",
       "url": "https://python.neuroqp.com/skill/neuroqp-python-0.1.0.zip",
       "version": "0.1.0"
+    },
+    "0.2": {
+      "sha256": "92aa2caccdbf6117001d85c4dbc83da073c89f2b9584dc23de30ee9e09744fb8",
+      "url": "https://python.neuroqp.com/skill/neuroqp-python-0.2.0.zip",
+      "version": "0.2.0"
     }
   }
 }
