@@ -86,8 +86,22 @@
   color: var(--nqp-header-fg);
 }
 
-.md-header__title {
-  visibility: hidden;
+/* Material's version button already includes space beside the logo. */
+.md-header .md-header__title {
+  margin: 0;
+}
+
+/* Keep the version menu in the first topic when Material swaps titles on scroll. */
+.md-header__topic > .md-ellipsis,
+.md-header__topic + .md-header__topic {
+  display: none;
+}
+
+.md-header__title--active .md-header__topic:first-child {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  z-index: auto;
 }
 
 .md-header__button.md-logo img,
@@ -130,6 +144,16 @@
   .nqp-header-label {
     font-size: 0.6rem;
     padding-left: 0.4rem;
+  }
+}
+
+@media screen and (max-width: 27em) {
+  .md-header__button.md-logo {
+    padding-inline: 0;
+  }
+
+  .nqp-header-label {
+    display: none;
   }
 }
 
