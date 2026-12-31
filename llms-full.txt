@@ -14,14 +14,14 @@ specification as needed. The complete documentation is available in
 
 Open a NeuroQP project export, navigate animals, slices, stainings, and atlas registrations, then work directly with classification and cell-match results as NumPy arrays.
 
-[Quickstart](https://python.neuroqp.com/0.1/getting-started/quickstart/index.md) [Browse the API](https://python.neuroqp.com/0.1/reference/functions/index.md)
+[Quickstart](https://python.neuroqp.com/0.2/getting-started/quickstart/index.md) [Browse the API](https://python.neuroqp.com/0.2/reference/functions/index.md)
 
 ```
 from neuroqp import open_export
 
 with open_export("neuroqp_export.zip") as export:
     print(export)
-    print(export.animals[0].slices)
+    print(export.slices)
 ```
 
 NeuroQP Python connects your NeuroQP project to your own scientific analysis. It keeps animals, slices, stainings, images, atlas registrations, classifications, and matched cells linked, so you can focus on quantifying, comparing, and visualizing results with the Python tools you already use.
@@ -30,19 +30,19 @@ NeuroQP Python connects your NeuroQP project to your own scientific analysis. It
 
 Install the package and open a ZIP archive or extracted directory.
 
-[Installation →](https://python.neuroqp.com/0.1/getting-started/installation/index.md)
+[Installation →](https://python.neuroqp.com/0.2/getting-started/installation/index.md)
 
 ## Understand the objects
 
 Move from a project to animals, slices, images, and optional results.
 
-[Object model →](https://python.neuroqp.com/0.1/concepts/object-model/index.md)
+[Object model →](https://python.neuroqp.com/0.2/concepts/object-model/index.md)
 
 ## Analyze your results
 
 Load classification and cell-match results for your own analysis.
 
-[Classification guide →](https://python.neuroqp.com/0.1/guides/classification/index.md)
+[Classification guide →](https://python.neuroqp.com/0.2/guides/classification/index.md)
 # Getting started
 
 # Installation
@@ -129,6 +129,8 @@ NeuroQP provides an optional agent skill for writing Python analyses of project 
 
 Install the skill from the same Python environment as NeuroQP so its guidance matches the package version used by your analysis. Skill installation never updates the Python package, and the skill never updates itself automatically.
 
+If a download is interrupted, the installed skill stays unchanged. Check your connection and rerun the same `neuroqp skill update` command.
+
 ## Install the NeuroQP skill for Codex
 
 From the root of your analysis project, run:
@@ -169,7 +171,13 @@ When a compatible skill update is available, Claude Code can mention it when the
 neuroqp skill update --agent claude
 ```
 
-If you use both Codex and Claude Code, install or update both copies with `--agent all`.
+If you use both Codex and Claude Code, install or update both copies with `--agent all`. Installation leaves existing destinations alone. If copying the bundle fails, fix the cause and rerun the same install command.
+
+## Recover from a failed skill update
+
+A successful update replaces the entire skill directory. Save local changes elsewhere before updating. Avoid editing the installation or running another update at the same time. Directory swaps are not atomic, and `--agent all` can temporarily leave the two copies at different versions.
+
+If an update fails, NeuroQP tries to restore each original. If the error lists a backup, release any file locks first. Move any competing installation aside without overwriting it, then move the reported `old` directory back to the exact destination shown in the error. Repeat for each listed backup. Check your files, save any local changes elsewhere and retry the same update command.
 
 ## Use an AI coding agent without installing the skill
 
@@ -187,7 +195,7 @@ The online documentation is sufficient when you prefer not to install agent-spec
 
 # Quickstart
 
-Download the [synthetic v2 export](https://python.neuroqp.com/0.1/assets/downloads/neuroqp-example-v2.zip) or use a ZIP exported from NeuroQP.
+Download the [synthetic v2 export](https://python.neuroqp.com/0.2/assets/downloads/neuroqp-example-v2.zip) or use a ZIP exported from NeuroQP.
 
 ## Open a project
 
@@ -228,15 +236,15 @@ for issue in report.issues:
     print(issue.path, issue.code, issue.message)
 ```
 
-Continue with the [object-navigation guide](https://python.neuroqp.com/0.1/guides/navigation/index.md) or run the [executable notebooks](https://python.neuroqp.com/0.1/examples/index.md).
+Continue with the [object-navigation guide](https://python.neuroqp.com/0.2/guides/navigation/index.md) or run the [executable notebooks](https://python.neuroqp.com/0.2/examples/index.md).
 # Example notebooks
 
 # Example notebooks
 
-Use these notebooks as starting points for your own NeuroQP analysis. They work with the downloadable [synthetic v2 export](https://python.neuroqp.com/0.1/assets/downloads/neuroqp-example-v2.zip), so you can explore the package before using your own project data.
+Use these notebooks as starting points for your own NeuroQP analysis. They work with the downloadable [synthetic v2 export](https://python.neuroqp.com/0.2/assets/downloads/neuroqp-example-v2.zip), so you can explore the package before using your own project data.
 
-- [Open and navigate an export](https://python.neuroqp.com/0.1/examples/open-and-navigate/index.md)
-- [Validate an export](https://python.neuroqp.com/0.1/examples/validate-export/index.md)
+- [Open and navigate an export](https://python.neuroqp.com/0.2/examples/open-and-navigate/index.md)
+- [Validate an export](https://python.neuroqp.com/0.2/examples/validate-export/index.md)
 
 Open a notebook in the documentation to read it, or use its download control to run and adapt the source locally. A downloaded notebook stores the small synthetic export beside itself the first time it runs. To use your own data, change `PROJECT_FILE` to the path of your project export.
 
@@ -250,10 +258,10 @@ from urllib.request import urlretrieve
 
 from neuroqp import open_export
 
-PROJECT_FILE = Path("neuroqp-example-v2.zip")  # Change this to your own project export.
+PROJECT_FILE = Path("neuroqp-example-v2-tiff.zip")  # Set this to your own export path.
 EXAMPLE_URL = (
     "https://raw.githubusercontent.com/neuroqp/neuroqp-python/"
-    "bc913cd/docs/assets/downloads/neuroqp-example-v2.zip"
+    "780b0946b79745d37525c7c0d0710a835807a965/docs/assets/downloads/neuroqp-example-v2.zip"
 )
 if not PROJECT_FILE.is_file():
     urlretrieve(EXAMPLE_URL, PROJECT_FILE)
@@ -262,9 +270,9 @@ if not PROJECT_FILE.is_file():
 ```python
 with open_export(PROJECT_FILE) as export:
     project_summary = export
-    animal = export.animals[0]
-    slice_ = animal.slices[0]
-    image = slice_.images[0]
+    slice_ = export.slices[0]
+    animal = slice_.animal
+    image = next(iter(slice_.images), None)
 
 project_summary, animal, slice_, image
 ```
@@ -301,10 +309,10 @@ from urllib.request import urlretrieve
 
 from neuroqp import validate_export
 
-PROJECT_FILE = Path("neuroqp-example-v2.zip")  # Change this to your own project export.
+PROJECT_FILE = Path("neuroqp-example-v2-tiff.zip")  # Set this to your own export path.
 EXAMPLE_URL = (
     "https://raw.githubusercontent.com/neuroqp/neuroqp-python/"
-    "bc913cd/docs/assets/downloads/neuroqp-example-v2.zip"
+    "780b0946b79745d37525c7c0d0710a835807a965/docs/assets/downloads/neuroqp-example-v2.zip"
 )
 if not PROJECT_FILE.is_file():
     urlretrieve(EXAMPLE_URL, PROJECT_FILE)
@@ -368,7 +376,7 @@ An absent optional module is represented by `None`. Do not infer module availabi
 
 ## Compatibility
 
-The SDK currently supports export v2. The [v2 specification](https://python.neuroqp.com/0.1/specifications/export-v2/index.md) is normative. When a future version is added, current documentation will retain every supported specification and point “current” to the newest one.
+The SDK currently supports export v2. The [v2 specification](https://python.neuroqp.com/0.2/specifications/export-v2/index.md) is normative. When a future version is added, current documentation will retain every supported specification and point “current” to the newest one.
 
 # Object model
 
@@ -377,9 +385,11 @@ The SDK currently supports export v2. The [v2 specification](https://python.neur
 ```
 ProjectExport
 ├── animals → Animal → slices → Slice
-│                         ├── images → Image
-│                         ├── cell_mask → FileArtifact | None
-│                         └── registration → SliceRegistration | None
+├── slices → Slice
+│            ├── animal → Animal | None
+│            ├── images → Image
+│            ├── cell_mask → FileArtifact | None
+│            └── registration → SliceRegistration | None
 ├── stainings → Staining
 ├── atlas → Atlas | None
 ├── registration → Registration | None
@@ -400,10 +410,11 @@ from neuroqp import open_export
 PROJECT_FILE = Path("path/to/project-export.zip")
 
 with open_export(PROJECT_FILE) as export:
-    animal = export.animals[0]
-    slice_ = animal.slices[0]
-    image = slice_.images[0]
-    print(animal.name, slice_.name, image.staining.name)
+    slice_ = export.slices[0]
+    animal = slice_.animal
+    print(animal.name if animal is not None else "Unassigned", slice_.name)
+    for image in slice_.images:
+        print(image.staining.name)
 ```
 
 When the `with` block ends, the export closes automatically. Further navigation or file loading raises `ClosedExportError`:
@@ -434,14 +445,15 @@ with open_export(PROJECT_FILE) as export:
     slice_metadata = slice_.metadata
     project_metadata = export.project
 
-    image = slice_.images[0]
-    image_metadata = image.metadata
-    with image.open() as stream:
-        image_bytes = stream.read()
+    image = next(iter(slice_.images), None)
+    if image is not None:
+        image_metadata = image.metadata
+        with image.open() as stream:
+            image_bytes = stream.read()
 
-print(project_metadata.name)
-print(slice_metadata.name, image_metadata.original_filename)
-print(len(image_bytes))
+print(project_metadata.name, slice_metadata.name)
+if image is not None:
+    print(image_metadata.original_filename, len(image_bytes))
 ```
 
 Metadata records are immutable snapshots. They remain safe because they do not need to read another export member. Loaded result containers own their NumPy arrays, so those arrays also remain available after closing.
@@ -512,7 +524,9 @@ with open_export(PROJECT_FILE) as export:
 
 ## Move from animals to slices
 
-Each slice belongs to one animal. Iterate through `animal.slices` when the animal is your experimental unit:
+During setup, a slice can lack an animal assignment, an anterior-posterior (AP) coordinate, or both. `slice_.animal` and `slice_.animal_id` are `None` when unassigned. An unset coordinate gives `None` for both `slice_.slice_coordinate_mm` and its alias `slice_.ap_mm`. Check with `is None` because zero is a valid coordinate.
+
+Each animal lists its assigned slices in `animal.slices`.
 
 ```
 with open_export(PROJECT_FILE) as export:
@@ -521,13 +535,14 @@ with open_export(PROJECT_FILE) as export:
             print(animal.name, slice_.name, slice_.slice_coordinate_mm, slice_.id)
 ```
 
-To search across the complete project, use `find_slices()`. It returns a tuple because slice names do not have to be unique:
+Use `export.slices` or `export.find_slices()` to include unassigned slices. The search returns a tuple because several slices can share a name.
 
 ```
 with open_export(PROJECT_FILE) as export:
     matching_slices = export.find_slices(name="Slice 1")
     for slice_ in matching_slices:
-        print(slice_.animal.name, slice_.id)
+        animal = slice_.animal
+        print(animal.name if animal is not None else "Unassigned", slice_.id)
 ```
 
 Slice-name matching is exact. Prefer `slice.id` when keeping results for later joins.
@@ -554,7 +569,7 @@ with open_export(PROJECT_FILE) as export:
             print(slice_.name, image.metadata.original_filename, image.metadata.width, image.metadata.height)
 ```
 
-Use `slice_.image("image-id")` when you already know the unique image ID. Continue with [Images and masks](https://python.neuroqp.com/0.1/guides/images/index.md) to load image pixels and interpret their scale.
+Use `slice_.image("image-id")` when you already know the unique image ID. Continue with [Images and masks](https://python.neuroqp.com/0.2/guides/images/index.md) to load image pixels and interpret their scale.
 
 ## Find brain regions
 
@@ -571,7 +586,7 @@ Brain-region metadata describes the project annotation set. It does not assign c
 
 ## Check optional modules
 
-Registration and classification are optional. Check them before navigating their contents:
+Check for registration and classification before navigating either module. A registration can have landmarks even when `slice_.registration.slice_coordinate_mm` is `None`.
 
 ```
 with open_export(PROJECT_FILE) as export:
@@ -796,14 +811,16 @@ with open_export(PROJECT_FILE) as export:
     else:
         microns_per_pixel = None
 
-    print(magnification, microns_per_pixel)
+    print(magnification, microns_per_pixel, export.project.pixel_size_source)
 ```
 
-Treat `None` as an unrecognized or custom image label. Do not infer physical scale from the filename. Classification centroids remain in source-image or mask pixels; multiplying by a pixel size converts distances but does not perform atlas registration.
+If `microns_per_pixel` is `None`, the image label is unrecognized or custom. Do not infer physical scale from the filename.
+
+Check `pixel_size_source` before converting distances. With `awaiting_atlas_fit`, both project pixel sizes are nominal presets. A source of `None` means the source is unknown. Classification centroids remain in source-image or mask pixels. Multiplying by a pixel size converts distances but does not perform atlas registration.
 
 ## Load the cell mask
 
-A slice may contain the shared cell-count detection mask:
+`slice_.cell_mask` returns the shared cell-count detection mask when the export includes the data module and the mask file exists for that slice. Otherwise it returns `None`.
 
 ```
 from tifffile import imread
@@ -832,7 +849,7 @@ NeuroQP Python deliberately returns standard NumPy arrays instead of owning a re
 - Resize label masks only with nearest-neighbour interpolation; other interpolation creates nonexistent label values.
 - Keep a lossless TIFF or another analysis-appropriate scientific format for quantitative work. Treat JPEG and other lossy formats as visualization outputs, not analysis sources.
 
-For exceptional files without a high-level object, use the [low-level access guide](https://python.neuroqp.com/0.1/guides/low-level/index.md).
+For exceptional files without a high-level object, use the [low-level access guide](https://python.neuroqp.com/0.2/guides/low-level/index.md).
 
 # Validate and inspect
 
@@ -861,6 +878,7 @@ Project
   Name: Minimal project
   ID: project-1
   Type: 10x
+  Pixel size source: unknown
   Whole-slice image: 4x (4.2975 µm/pixel)
   Detail image: 10x (1.719 µm/pixel)
 
@@ -891,11 +909,13 @@ The sections mean:
 | --------------------- | --------------------------------------------------------------------------------------- |
 | Validation            | Whether metadata validation passed and which file or directory was inspected            |
 | Export                | Export-format version, snapshot identity, creation time, and expiry recorded by NeuroQP |
-| Project               | Project identity, imaging labels, and physical pixel sizes                              |
+| Project               | Project identity, imaging labels, pixel sizes and their source                          |
 | Modules               | Which data, registration, and classification modules were requested and included        |
 | Atlas                 | Atlas identity and version, or `None` when no atlas is included                         |
 | Contents              | Counts plus human-readable names and IDs for key project objects                        |
 | Classifier selections | Selected classifier ID for each staining when classification data is included           |
+
+When the source is `awaiting_atlas_fit`, `inspect` marks both pixel sizes as `nominal`. A missing or null source appears as `unknown` in text and `null` in JSON. It does not establish that the pixel sizes were measured.
 
 `inspect` validates before displaying metadata. For an invalid export it prints the validation issues instead of a partial project summary.
 
@@ -923,6 +943,7 @@ The current JSON structure is:
     "type": "10x",
     "atlasId": null,
     "comments": null,
+    "pixelSizeSource": null,
     "wholeSlice": {
       "label": "4x",
       "micronsPerPixel": 4.2975
@@ -962,6 +983,8 @@ The current JSON structure is:
 
 When the export is invalid, `inspect --json` returns the validation structure shown below instead of the project-summary structure.
 
+If a timestamp falls outside the supported range when converted to UTC, both commands report `invalid_field` with the member path and field name.
+
 ## Validate an export
 
 ```
@@ -979,7 +1002,7 @@ An invalid export lists every issue that can be discovered safely in the same pa
 ```
 Invalid NeuroQP export: path/to/project.zip
 - project/slices.json [0.animalId]: slice references unknown animal animal-99 (unknown_animal)
-- data/slices/slice-1/images.json [0.archivePath]: archivePath must be data/slices/slice-1/images/image-1__cells.tif (invalid_archive_path)
+- data/slices/slice-1/images.json [0.archivePath]: archivePath does not match the exported image name (invalid_archive_path)
 ```
 
 Each issue contains:
@@ -988,6 +1011,8 @@ Each issue contains:
 - `field`: the specific JSON field or array name when available;
 - `message`: a human-readable explanation;
 - `code`: a stable machine-readable category.
+
+A JSON metadata file containing only `null` produces an `invalid_field` issue. In `samples.jsonl`, each nonblank line must contain an object. For a non-object row, `field` identifies the line, counting from 1 and including blank lines. Nullable fields inside records still accept `null`.
 
 Common issue codes and responses:
 
@@ -1051,6 +1076,8 @@ else:
 
 Metadata, cross-references, container safety, and result indexes are checked during `validate_export()`. Classification and match NPZ arrays remain lazy and are checked when `load_result()` or `load_results()` reads them.
 
+Catch `InvalidExportError` around these calls even if metadata validation passed. For an unreadable NPZ, `error.report.issues` identifies the result path with code `invalid_npz`. If a required array or scalar cannot be read, the issue has code `invalid_array` and names the member in `field`.
+
 ## Resource limits
 
 Use `ExportLimits` only when a trusted export has unusually large metadata or an unusual number of members:
@@ -1095,6 +1122,8 @@ with open_export("project.zip") as export:
 
 Pass an exact staining name, staining ID, or `Staining` object to `for_staining()`. Pass one of the displayed `pair_key` values to `match()`.
 
+Each selected classifier must have a matching manifest entry. A classification or match index with an empty `slices` array has no results. A missing or null `slices` field makes the export invalid.
+
 ## Load classification results
 
 Load one slice when you need its result:
@@ -1127,7 +1156,19 @@ The arrays align by row:
 | `probabilities` | `(N,)`   | Classifier probability for each cell           |
 | `is_positive`   | `(N,)`   | Authoritative positive/negative classification |
 
-For a row index `i`, all four arrays describe the same detected cell. `is_positive` is validated against `probabilities >= result.threshold`; use it when you want the classification exported by NeuroQP. Apply a different probability threshold only when your analysis intentionally reclassifies the cells.
+For a row index `i`, all four arrays describe the same detected cell. Use `result.is_positive` for the exported classification. Apply a different threshold only when your analysis intentionally reclassifies the cells.
+
+NeuroQP compares probabilities against the cutoff in `result.metadata.threshold` before storing a float32 copy in `result.threshold`. For example, a probability of `0.699999988079071` falls below a cutoff of `0.7` but equals its float32 copy. To reproduce the producer's comparison with NumPy 2, use a NumPy float64 scalar so the array comparison preserves the cutoff's precision.
+
+```
+import numpy as np
+
+cutoff = result.metadata.threshold
+if cutoff is not None:
+    producer_mask = result.probabilities >= np.float64(cutoff)
+```
+
+For v2 compatibility, the SDK also accepts a whole mask computed with the stored float32 threshold. When the index threshold is null, only the stored threshold is available for validation.
 
 Centroid coordinates use the source detection image or mask coordinate system. `(0, 0)` is the top-left, x increases to the right, and y increases downward. They are pixels, not micrometres or atlas coordinates. NeuroQP Python does not yet transform these centroids into atlas space.
 
@@ -1220,7 +1261,7 @@ Pandas is optional but convenient for analysis tables:
 python -m pip install pandas
 ```
 
-Build one row per analyzed slice, then aggregate to the animal level before comparing groups:
+Build one row per analyzed slice, then aggregate to the animal level before comparing groups. This example stops if any result lacks an animal assignment so you can resolve it before grouping.
 
 ```
 import pandas as pd
@@ -1239,6 +1280,8 @@ with open_export("project.zip") as export:
     for info in classification.result_index:
         slice_ = export.slice(info.slice_id)
         animal = slice_.animal
+        if animal is None:
+            raise ValueError(f"Slice {slice_.id} has no assigned animal.")
         result = classification.load_result(slice_)
         detected_cells = int(result.cell_ids.size)
         positive_cells = int(result.is_positive.sum())
@@ -1294,11 +1337,13 @@ print(group_summary)
 
 Choose the aggregation that matches the experimental design. If the animal is the experimental unit, do not treat individual cells or slices as independent replicates. Keep `classification.omitted_slices` beside the result table so missing analyses remain distinguishable from measured zero counts.
 
-The SDK validates required array names, dtypes, shapes, lengths, fraction ranges, masks, thresholds, declared counts, and one-to-one match constraints when results load. NumPy archives are always opened with `allow_pickle=False`.
+When results load, the SDK rejects classifier probabilities, classification thresholds, overlap fractions, and IoU values outside `[0, 1]`, including NaN and infinity. Missing match coordinates may still be NaN.
+
+The SDK also validates required array names, dtypes, shapes, lengths, masks, thresholds, declared counts, and one-to-one match constraints. NumPy archives are always opened with `allow_pickle=False`.
 
 # Low-level access
 
-The high-level object graph should cover normal analysis. Use [Images and masks](https://python.neuroqp.com/0.1/guides/images/index.md) for exported image data. Use raw member access when you need bytes that the SDK deliberately does not interpret.
+The high-level object graph should cover normal analysis. Use [Images and masks](https://python.neuroqp.com/0.2/guides/images/index.md) for exported image data. Use raw member access when you need bytes that the SDK deliberately does not interpret.
 
 ## List archive members
 
@@ -1437,6 +1482,30 @@ An animal and its slices.
 ## Slice
 
 A project slice with navigation to related objects.
+
+### animal
+
+```
+animal: Animal | None
+```
+
+Return the assigned animal, or `None` during setup.
+
+### slice_coordinate_mm
+
+```
+slice_coordinate_mm: float | None
+```
+
+Return the slice AP coordinate in millimetres, or `None` if unset.
+
+### ap_mm
+
+```
+ap_mm: float | None
+```
+
+Backward-compatible name for the AP coordinate.
 
 ### image
 
@@ -1910,8 +1979,8 @@ Attributes:
 | `cell_ids`      | `Array`                    | (N,) int32 labels from the source detection mask.                                                                                                           |
 | `centroids`     | `Array`                    | (N, 2) float32 pixel coordinates in (x, y) order. The origin is the top-left of the source detection image or mask; x increases right and y increases down. |
 | `probabilities` | `Array`                    | (N,) float32 classifier probabilities.                                                                                                                      |
-| `is_positive`   | `Array`                    | (N,) boolean mask. It is the authoritative exported classification and equals probabilities >= threshold.                                                   |
-| `threshold`     | `float`                    | Probability threshold used for this slice.                                                                                                                  |
+| `is_positive`   | `Array`                    | (N,) boolean mask of the authoritative exported classifications.                                                                                            |
+| `threshold`     | `float`                    | Float32 threshold stored in the NPZ. The cutoff used for classification may have higher precision in metadata.threshold.                                    |
 
 Notes
 
@@ -1998,7 +2067,7 @@ Use `(slice_id, cell_id)` to identify cells. Side identities and thresholds rema
 
 # Metadata models
 
-These immutable records are returned by project objects and result loaders. Analysis code normally reads their attributes rather than constructing them directly. Python field names use `snake_case`; the [export specification](https://python.neuroqp.com/0.1/specifications/export-v2/index.md) documents the original JSON field names.
+These immutable records are returned by project objects and result loaders. Analysis code normally reads their attributes rather than constructing them directly. Python field names use `snake_case`; the [export specification](https://python.neuroqp.com/0.2/specifications/export-v2/index.md) documents the original JSON field names.
 
 ## Project and registration
 
@@ -2042,16 +2111,26 @@ Describe the project's image scales and annotations.
 
 Attributes:
 
-| Name                            | Type    | Description                                            |
-| ------------------------------- | ------- | ------------------------------------------------------ |
-| `name`                          | `str`   | Human-readable project name.                           |
-| `type`                          | `str`   | Project imaging type recorded by NeuroQP.              |
-| `atlas_id`                      | \`str   | None\`                                                 |
-| `whole_slice_label`             | `str`   | Display label for whole-slice images.                  |
-| `whole_slice_microns_per_pixel` | `float` | Whole-slice image pixel size in micrometres per pixel. |
-| `detail_image_label`            | `str`   | Display label for detail images.                       |
-| `detail_microns_per_pixel`      | `float` | Detail-image pixel size in micrometres per pixel.      |
-| `comments`                      | \`str   | None\`                                                 |
+| Name                            | Type         | Description                                            |
+| ------------------------------- | ------------ | ------------------------------------------------------ |
+| `name`                          | `str`        | Human-readable project name.                           |
+| `type`                          | `str`        | Project imaging type recorded by NeuroQP.              |
+| `atlas_id`                      | \`str        | None\`                                                 |
+| `whole_slice_label`             | `str`        | Display label for whole-slice images.                  |
+| `whole_slice_microns_per_pixel` | `_PixelSize` | Whole-slice image pixel size in micrometres per pixel. |
+| `detail_image_label`            | `str`        | Display label for detail images.                       |
+| `detail_microns_per_pixel`      | `_PixelSize` | Detail-image pixel size in micrometres per pixel.      |
+| `comments`                      | \`str        | None\`                                                 |
+
+### pixel_size_source
+
+```
+pixel_size_source: str | None
+```
+
+Source of both pixel sizes, or `None` if unspecified.
+
+With `awaiting_atlas_fit`, both values are nominal presets.
 
 ## Atlas
 
@@ -2075,11 +2154,11 @@ Describe the atlas landmarks for one slice.
 
 Attributes:
 
-| Name                  | Type                               | Description                                              |
-| --------------------- | ---------------------------------- | -------------------------------------------------------- |
-| `slice_id`            | `str`                              | Identifier of the registered slice.                      |
-| `slice_coordinate_mm` | `float`                            | Registered anterior-posterior coordinate in millimetres. |
-| `landmarks`           | `tuple[RegistrationLandmark, ...]` | Corresponding image-pixel and atlas-plane points.        |
+| Name                  | Type                               | Description                                       |
+| --------------------- | ---------------------------------- | ------------------------------------------------- |
+| `slice_id`            | `str`                              | Identifier of the registered slice.               |
+| `slice_coordinate_mm` | \`float                            | None\`                                            |
+| `landmarks`           | `tuple[RegistrationLandmark, ...]` | Corresponding image-pixel and atlas-plane points. |
 
 ## BrainRegion
 
@@ -2302,7 +2381,7 @@ Raised when a closed export is accessed.
 
 # Current export specification
 
-[NeuroQP project export v2](https://python.neuroqp.com/0.1/specifications/export-v2/index.md) is the newest and only currently supported wire format.
+[NeuroQP project export v2](https://python.neuroqp.com/0.2/specifications/export-v2/index.md) is the newest and only currently supported wire format.
 
 Every supported format will remain listed in this documentation. Historical released documentation snapshots are immutable and are selected with the version switcher.
 
@@ -2329,7 +2408,7 @@ The v2 SDK accepts only the canonical image layout described below. The temporar
 
 An export is either the ZIP file produced by NeuroQP or an extracted directory with the same member paths. ZIP member names use `/` separators and are relative to the archive root. Members must not be absolute, contain `.` or `..` path segments, use backslashes, repeat another member name, or be symbolic links. Directory inputs must not resolve through a link outside their root.
 
-All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. Binary source objects retain their original bytes.
+All JSON is UTF-8. Generated JSON is pretty-printed, but whitespace and object key order are not significant. JSON Lines files contain one UTF-8 JSON object per non-empty line. The exporter separates rows with LF, and the reader also accepts CRLF. Unicode line breaks inside JSON strings are part of the field value. Binary source objects retain their original bytes.
 
 ## Archive tree
 
@@ -2346,7 +2425,7 @@ data/                                                   # data module
   slices/{sliceId}/
     slice.json
     images.json
-    images/{imageId}__{sanitizedOriginalFilename}
+    images/{imageId}__{exportedFilename}
     detection/cell-mask.tif                             # optional per slice
 registration/                                           # registration module
   atlas/atlas-manifest.json                             # when an atlas exists
@@ -2368,9 +2447,11 @@ classification/                                         # classification module
 
 `manifest.json` and every `project/*.json` member are always present. Module directories exist only when their module is listed in `includedModules`. Individual registration, mask, classification result, and match members are conditional on the corresponding source artifact being available.
 
-The ZIP contains generated metadata and copied source objects. It is not a database backup. Image members are the processed image artifacts referenced by the export snapshot; the original filename and extension are retained in the member name after sanitizing `/` and `\` to `_`. Classifier model weights and other secret model artifacts are not exported.
+The ZIP contains generated metadata and copied source objects. It is not a database backup. Image members are the processed image artifacts referenced by the export snapshot. Classifier model weights and other secret model artifacts are not exported.
 
 ## Common metadata
+
+Each module may appear only once in `includedModules` and only once in `requestedModules`. The two lists must contain the same modules, but their order may differ.
 
 ### `manifest.json`
 
@@ -2382,7 +2463,7 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `project`                             | object          | `{id, slug, name}` strings.                                 |
 | `projectMetadataPath`                 | string          | Exactly `project/export.json`.                              |
 | `includedModules`                     | string[]        | Ordered subset of `data`, `registration`, `classification`. |
-| `atlas`                               | object or null  | `{id, key, version, name}` when configured.                 |
+| `atlas`                               | object or null  | `{id, key, version, name}` when exported.                   |
 | `selectedClassifierHeadIdsByStaining` | object          | Staining ID to selected classifier-head ID.                 |
 | `linkedTrainingRunIdsByStaining`      | object          | Staining ID to training-run ID or null.                     |
 
@@ -2398,7 +2479,11 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `requestedModules`                    | string[]        | Same module set as `includedModules`.      |
 | `selectedClassifierHeadIdsByStaining` | object          | Same selection map as the root manifest.   |
 
+The exporter records `exportedAt` separately when it builds `manifest.json` and `project/export.json`. Both timestamps must be valid, but they may differ. The SDK exposes the manifest time as `export.exported_at` and the project metadata time as `export.metadata.exported_at`. The `neuroqp inspect` command reports the manifest time.
+
 ### `project/project.json`
+
+`pixelSizeSource` can be `entered`, `atlas_fit`, or `awaiting_atlas_fit`. With `awaiting_atlas_fit`, both pixel sizes are nominal presets pending confirmation of the atlas fit. A null or missing source (older exports) leaves provenance unknown. Readers preserve unrecognized source strings.
 
 | Field                       | Type   | Nullable | Meaning                                |
 | --------------------------- | ------ | -------- | -------------------------------------- |
@@ -2409,7 +2494,10 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 | `wholeSliceMicronsPerPixel` | number | no       | Whole-slice pixel size.                |
 | `detailImageLabel`          | string | no       | Human label for detail images.         |
 | `detailMicronsPerPixel`     | number | no       | Detail-image pixel size.               |
+| `pixelSizeSource`           | string | yes      | Source of both pixel sizes.            |
 | `comments`                  | string | yes      | Project comments.                      |
+
+The project retains its configured `atlasId` even when `registration` is omitted. In that case the exporter writes `atlas: null` in `manifest.json`. If `atlasId` is non-null, a manifest atlas is required when `registration` is included, and any supplied atlas must have the same ID.
 
 ### Project collections
 
@@ -2433,11 +2521,13 @@ The ZIP contains generated metadata and copied source objects. It is not a datab
 
 `project/slices.json` is an array of:
 
-| Field      | Type   | Meaning                                       |
-| ---------- | ------ | --------------------------------------------- |
-| `_id`      | string | Slice database ID.                            |
-| `animalId` | string | Parent animal database ID.                    |
-| `apMm`     | number | Anterior-posterior coordinate in millimetres. |
+| Field      | Type   | Meaning                                  |
+| ---------- | ------ | ---------------------------------------- |
+| `_id`      | string | Slice database ID.                       |
+| `animalId` | string | Parent animal ID, omitted if unassigned. |
+| `apMm`     | number | AP coordinate in mm, omitted if unset.   |
+
+A slice can lack either or both fields during setup. When present, `animalId` must identify an exported animal and `apMm` must be numeric. Neither accepts JSON null. The SDK represents omitted values as `None` and preserves a measured zero.
 
 `project/brain-regions.json` is an array of:
 
@@ -2451,7 +2541,7 @@ IDs are opaque strings. Consumers must not infer meaning from their shape.
 
 ## Data module
 
-For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `animalId`, `apMm`, and nullable `name`. Its first three values match the corresponding entry in `project/slices.json`.
+For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, optional `animalId` and `apMm`, and nullable `name`. The ID and both the presence and values of the optional fields must match the corresponding entry in `project/slices.json`.
 
 `data/slices/{sliceId}/images.json` is an array of:
 
@@ -2466,7 +2556,16 @@ For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `ani
 | `magnification`    | string  | Stored magnification label.                                 |
 | `originalFilename` | string  | Original uploaded filename.                                 |
 
-`archivePath` is exactly `data/slices/{sliceId}/images/{imageId}__{sanitizedOriginalFilename}` and must name an archive member. `sliceId` must match the containing directory and `stainingId` must exist in `project/stainings.json`. Image IDs and archive paths are unique within the export.
+`archivePath` is exactly `data/slices/{sliceId}/images/{imageId}__{exportedFilename}` and must name an archive member. `sliceId` must match the containing directory and `stainingId` must exist in `project/stainings.json`. Image IDs and archive paths are unique within the export.
+
+The exporter keeps the full `originalFilename` in JSON and builds the image member name as follows.
+
+1. Replace each `/` and `\` in the upload name with `_`.
+1. Compare the upload and stored file extensions case-insensitively, treating `.tif` and `.tiff` as equivalent. An extension is a final dot followed by one or more ASCII letters or digits. The stored extension defaults to `.tif` when absent.
+1. For matching formats, keep the upload extension exactly as written (for example, `scan.TIFF`). Otherwise append the lowercase stored extension to the sanitized name (for example, `brain1.czi.tif`).
+1. Reserve space for `{imageId}__` and the final extension. Keep the longest prefix of the remaining name that fits within 255 UTF-8 bytes total, without splitting a code point.
+
+The stored file URL is absent from `images.json`, so readers infer the candidate stored extension from the member name and verify the entire reconstructed path. Earlier v2 exports also permit the exact, untruncated sanitized upload name after `{imageId}__`, without an appended extension.
 
 `detection/cell-mask.tif` is present only when the slice has a cell-count mask. It is copied without decoding or transformation.
 
@@ -2479,10 +2578,16 @@ For every project slice, `data/slices/{sliceId}/slice.json` contains `_id`, `ani
 | Field      | Type     | Meaning                                                                 |
 | ---------- | -------- | ----------------------------------------------------------------------- |
 | `slideId`  | string   | Slice ID matching its directory.                                        |
-| `apMm`     | number   | Registered AP coordinate in millimetres.                                |
+| `apMm`     | number   | AP coordinate in mm, omitted when no position is available.             |
 | `pointsV2` | object[] | Landmarks with `imageXPx`, `imageYPx`, `atlasPlaneXMm`, `atlasPlaneYMm` |
 
+The exporter uses the slice coordinate when available, then the saved registration coordinate. If both are absent, it omits `apMm` instead of writing null. The registration and its landmarks remain available.
+
 `detail-to-whole-slice.json` contains `slideId` plus `corners`, an ordered array of `{x, y}` pixel coordinates. Registration and alignment files are independent and either may be absent for a slice.
+
+The SDK keeps additional fields under their original names in `model_extra` on the atlas registration, its landmarks, the detail transform and its corners. Normalized fields take precedence over additional keys with the same name.
+
+For example, given a slice registration with an atlas registration, `registration.atlas_registration.model_extra` may contain `registrationId`, `registrationUpdatedAt`, `geometry`, `coordinateConvention`, `plane` and `sampledLabels`. A non-null `sampledLabels` value such as `section/manifest.json` is relative to the directory containing `atlas-registration.json`. The SDK retains the reference without following it or loading labels.
 
 ## Classification module
 
@@ -2500,15 +2605,16 @@ Each match entry contains `pairKey`, `stainingA`, `stainingB`, `matchPath`, and 
 
 ### Training data
 
-`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and nullable `trainingRun`. A training run may contain:
+`training/summary.json` contains `{id, name}` `staining`, `sampleBasis: "current_at_export"`, `currentSamples` (`on`, `off`, `total`, `sliceCount`), and `trainingRun`. When no run is linked, `trainingRun` is null. A linked run always contains `id` and `status`. The exporter can include either, both, or neither of these metric groups.
 
-- `id`, `status`, `trainingDurationMs`;
-- `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`);
-- `recordedSampleCounts`;
-- numeric-array `histories`;
-- `coverage`, `confidence`, and `convergence` metric objects.
+- Final metrics include `trainingDurationMs` and `finalMetrics` (`accuracy`, `precision`, `recall`, `f1`, `trainLoss`, `valLoss`, `sampleCount`).
+- Raw metrics include `recordedSampleCounts` and numeric-array `histories`. The exporter can also include `coverage`, `confidence`, and `convergence` metric objects.
+
+The exporter omits unavailable groups. The SDK returns `None` for omitted fields and preserves measured zeros and empty histories. To preserve omissions when serializing a run, use `run.model_dump(by_alias=True, exclude_unset=True)`.
 
 Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `stainingId`, `stainingName`, nullable numeric `cellId`, optional `cellDetectionRunId`, `label` (`on` or `off`), and numeric-millisecond `createdAt`. The file may be empty.
+
+Each classified staining has an entry in `linkedTrainingRunIdsByStaining` in the root manifest. Its value must match `trainingRunId` in `classifier.json` and `trainingRun.id` in the summary. When no run is linked, the manifest entry, `trainingRunId`, and `trainingRun` are all null. The `currentSamples` counts must match the labels, total rows, and distinct `sliceId` values in `training/samples.jsonl`. Historical `recordedSampleCounts` may differ.
 
 ### Classification result index and NPZ
 
@@ -2518,13 +2624,13 @@ Every `training/samples.jsonl` row contains `sliceId`, nullable `sliceName`, `st
 - `sourceLineage`, either `{kind: "shared_detection", cellCountId}` or `{kind: "independent_detection", cellDetectionRunId}`;
 - nullable `onCount`, `offCount`, and `threshold`;
 - numeric-millisecond `timestamp`;
-- `npzPath`, which exactly names the slice result member.
+- `npzPath`, which must name the existing member `classification/stainings/{stainingId}/results/slices/{sliceId}.npz` exactly.
 
-Classification NPZ members use these arrays:
+Classifier probabilities and classification thresholds (including a non-null index threshold) must be finite and in `[0, 1]`. Classification NPZ members use these arrays:
 
 | Array         | Shape  | Dtype                    | Meaning                                     |
 | ------------- | ------ | ------------------------ | ------------------------------------------- |
-| `cell_ids`    | `(N,)` | `int32`                  | Cell label IDs.                             |
+| `cell_ids`    | `(N,)` | `int32`                  | Cell labels, unique within this result.     |
 | `centroids_x` | `(N,)` | `float32`                | X pixel coordinates.                        |
 | `centroids_y` | `(N,)` | `float32`                | Y pixel coordinates.                        |
 | `intensities` | `(N,)` | `float32`                | Classifier probabilities.                   |
@@ -2532,11 +2638,15 @@ Classification NPZ members use these arrays:
 | `threshold`   | `(1,)` | `float32`                | Classification threshold.                   |
 | `staining`    | `(1,)` | legacy object or Unicode | Redundant staining name.                    |
 
-All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode. `onCount + offCount == N`; when counts and threshold are present, `is_on` agrees with `intensities >= threshold`.
+All length-`N` arrays align by index. Required numeric arrays must be loadable with `numpy.load(..., allow_pickle=False)`. Some existing v2 files contain a legacy object-dtype `staining` array; consumers must tolerate the member but must never access it. Staining identity comes from JSON. New producers should write Unicode.
+
+Each non-null count must agree with `is_on`. When the index threshold is present, the NPZ threshold must equal its float32 representation. The producer computes `is_on` by comparing `intensities >= threshold` at the precision of the JSON cutoff before rounding it for storage. For v2 compatibility, readers also accept a mask computed with the stored threshold. One comparison must explain the entire slice. If the index threshold is null, use the NPZ threshold alone.
 
 ### Match index and NPZ
 
 `matches/{pairKey}/match.json` contains `pairKey`, `stainingA`, `stainingB`, `exclusions`, and `slices`. A slice entry contains `sliceId`, `sliceName`, `sideA` and `sideB` staining/detection identities and nullable unmatched counts, `algorithmVersion`, `overlapThreshold`, numeric-millisecond `timestamp`, nullable `candidatePairCount` and `matchedCount`, and `npzPath`. The side order records the actual NPZ orientation and may differ from the lexical staining order.
+
+`npzPath` must name the existing member `classification/matches/{pairKey}/slices/{sliceId}.npz` exactly. Use the exported `pairKey` regardless of the slice's side order.
 
 Match NPZ members use scalar `schema_version` (`int32`), `algorithm_version` (Unicode), and `overlap_threshold` (`float32`), plus aligned `(M,)` arrays:
 
@@ -2553,6 +2663,7 @@ A conforming reader validates at least:
 1. the safe container/path rules and configured resource limits;
 1. all common members and supported `exportVersion`;
 1. parseable UTF-8 JSON with the required field types;
+1. finite values greater than zero for `wholeSliceMicronsPerPixel` and `detailMicronsPerPixel` in `project/project.json`;
 1. agreement of export IDs, project IDs, versions, module sets, and selection maps between common metadata files;
 1. unique IDs where they are keys and valid animal, staining, slice, atlas, classifier, and member-path references;
 1. canonical `imageId`/`archivePath` pairs and exact image-member existence;
@@ -2596,6 +2707,37 @@ The corresponding data image record is canonical only when it includes both:
 # Changelog
 
 All notable changes to NeuroQP Python are recorded here.
+
+## 0.2.0 — 2026-12-31
+
+### Upgrading from 0.1.0
+
+The SDK still reads NeuroQP export format v2. Existing analyses that assume every slice has an animal or an anterior-posterior coordinate should check for `None` before using those values. A coordinate of zero is valid. Use `export.slices` to include unassigned slices.
+
+- `slice_.animal`, `slice_.animal_id`, `slice_.slice_coordinate_mm` and the `slice_.ap_mm` alias expose missing assignments or positions as `None`. A registration can also lack a coordinate.
+- Training runs can omit final metrics, raw metrics or both. Missing values are `None`. Recorded zeros and empty histories are preserved.
+- Stricter validation can flag inconsistent exports that previously appeared complete. Run `neuroqp validate` before reusing an export in an analysis.
+
+### Reading and validating exports
+
+- Check `export.project.pixel_size_source` or `neuroqp inspect` to distinguish nominal pixel sizes awaiting atlas fitting from calibrated measurements.
+- Open exports with independently recorded timestamps, configured atlases without registration data, and image names shortened or extended by the exporter. Preserve additional registration fields and Unicode in training samples.
+- Validate classification masks against the original cutoff before float32 rounding. Use the exported `is_positive` array to reproduce the classification.
+- Report invalid pixel sizes, repeated modules, missing classification fields, inconsistent training summaries, duplicate cell IDs, out-of-range scores and result files assigned to the wrong slice. Unreadable result files now raise `InvalidExportError` with a validation report.
+- Speed up repeated lookups by ID and reduce temporary allocations when combining classification and match results across slices.
+
+### Examples, agent skill and dependencies
+
+- Both example notebooks now download a sample with a readable TIFF under a new filename, leaving previously downloaded files untouched.
+- Bundle the 0.2 agent skill. Interrupted installations can be retried, and failed updates attempt to restore the previous installation or report its backup.
+- Require patched versions of the TIFF dependencies `numcodecs` and `ujson`, and exclude Zarr 3.5.0 to keep TIFF region reads working.
+- Update filelock and use nbconvert 7.18.0 to remove Bleach from the documentation build.
+- Render the documentation changelog from `CHANGELOG.md` so release status cannot drift.
+- Require uv 0.13.4 or newer for development and CI (GHSA-hq85-5cpj-mr62).
+- Update development and documentation dependencies to fix security advisories in certifi, urllib3, virtualenv, and tornado.
+- Update the GitHub Actions used by CI and releases, and build published artifacts without the uv cache.
+- Let the release workflow create its support labels.
+- Require hatchling 1.27 or newer, below 2, to build the package.
 
 ## 0.1.0 — 2026-07-29
 
